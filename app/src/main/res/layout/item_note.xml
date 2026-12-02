@@ -1,19 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Tarjeta en relieve (bg_card): la sombra va dentro de los 7 dp de relleno; al apretarla se hunde. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="8dp"
+    android:layout_margin="3dp"
     android:background="@drawable/bg_card"
-    android:foreground="?android:attr/selectableItemBackground"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:padding="7dp">
 
     <ImageView
         android:id="@+id/thumb"
         android:layout_width="match_parent"
         android:layout_height="180dp"
-        android:background="@color/paper"
+        android:background="@drawable/bg_thumb"
+        android:clipToOutline="true"
         android:importantForAccessibility="no"
-        android:scaleType="centerCrop" />
+        android:scaleType="centerCrop"
+        tools:targetApi="31" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -36,7 +40,8 @@
                 android:paddingTop="10dp"
                 android:singleLine="true"
                 android:textColor="@color/ink"
-                android:textSize="16sp" />
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/meta"

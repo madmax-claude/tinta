@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ventanas de diálogo: en relieve, con lugar para la sombra. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuKind="raised"
+    app:neuColor="@color/popup"
+    app:neuPadding="10dp"
+    app:neuRoom="10dp"
+    app:neuDepth="3dp"
+    app:neuBlur="7dp"
+    app:neuRadius="24dp" />

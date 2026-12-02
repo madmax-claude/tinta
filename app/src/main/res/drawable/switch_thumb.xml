@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Interruptor: perilla en relieve. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuKind="knob"
+    app:neuColor="@color/chrome"
+    app:neuWidth="30dp"
+    app:neuHeight="30dp" />

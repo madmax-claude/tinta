@@ -348,13 +348,12 @@ class MainActivity : TintaActivity() {
                 isAppearanceLightStatusBars = !Chrome.isDark(c)
                 isAppearanceLightNavigationBars = !Chrome.isDark(c)
             }
-            // Los textos sobre el fondo (las tarjetas y el buscador tienen su propio fondo).
+            // Los textos sobre el fondo.
             for (id in listOf(R.id.folder_title, R.id.empty, R.id.search_status)) Chrome.contrast(findViewById(id), c)
             crumbColor = Chrome.muted(c)
-            // Los botones de arriba, en azul salvo que no se lean: entonces, como el texto.
-            if (com.octavio.tinta.model.Colors.contrast(c, getColor(R.color.accent)) < 3.0) {
-                for (id in listOf(R.id.import_jnotes, R.id.new_note)) Chrome.contrast(findViewById(id), c)
-            }
+            // El buscador y los botones de arriba son del color del fondo (hundido y en relieve), con
+            // textos que se leen sobre él; las tarjetas también (paintCard).
+            for (id in listOf(R.id.search, R.id.import_jnotes, R.id.new_note)) Chrome.paint(findViewById(id), c)
         }
         applyWallpapers()
         Fonts.apply(window.decorView, prefs.font)
@@ -1391,6 +1390,18 @@ class MainActivity : TintaActivity() {
             }
         }
 
+        /**
+         * Con un color propio para la lista, la tarjeta toma ese color: el relieve combina con lo de
+         * atrás. Sus textos (no la miniatura) pasan a los que se leen sobre él.
+         */
+        private fun paintCard(view: View) {
+            val c = prefs.listColor ?: return
+            view.backgroundTintList = android.content.res.ColorStateList.valueOf(c)
+            view.findViewById<TextView>(R.id.title)?.setTextColor(Chrome.ink(c))
+            view.findViewById<TextView>(R.id.meta)?.setTextColor(Chrome.muted(c))
+            view.findViewById<View>(R.id.more)?.let { Chrome.contrast(it, c) }
+        }
+
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (holder) {
                 is FolderHolder -> holder.bind(folders[position])
@@ -1403,9 +1414,13 @@ class MainActivity : TintaActivity() {
             private val meta: TextView = view.findViewById(R.id.meta)
             private val more: View = view.findViewById(R.id.more)
 
+            init {
+                paintCard(view)
+            }
+
             fun bind(f: Library.Folder) {
                 val face = Fonts.typeface(prefs.font)
-                title.typeface = face
+                title.setTypeface(face, android.graphics.Typeface.BOLD)
                 meta.typeface = face
                 title.text = f.name
                 meta.text = folderMeta(f)
@@ -1426,13 +1441,14 @@ class MainActivity : TintaActivity() {
             private val meta: TextView = view.findViewById(R.id.meta)
             private val more: View = view.findViewById(R.id.more)
 
+            // La miniatura se recorta sola (bg_thumb): la tarjeta no, para que se vea su sombra.
             init {
-                view.clipToOutline = true
+                paintCard(view)
             }
 
             fun bind(info: NoteInfo) {
                 val face = Fonts.typeface(prefs.font)
-                title.typeface = face
+                title.setTypeface(face, android.graphics.Typeface.BOLD)
                 meta.typeface = face
                 title.text = noteTitle(info)
                 meta.text = noteMeta(info)

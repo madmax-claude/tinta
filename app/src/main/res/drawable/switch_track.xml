@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Interruptor: carril hundido; prendido, del color del acento. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuKind="track"
+    app:neuColor="@color/chrome"
+    app:neuWidth="52dp"
+    app:neuHeight="30dp" />

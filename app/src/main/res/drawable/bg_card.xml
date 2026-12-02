@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/card" />
-    <stroke android:width="1dp" android:color="@color/card_stroke" />
-    <corners android:radius="12dp" />
-</shape>
+<!-- Tarjetas de notas y carpetas: en relieve; al apretarlas se hunden. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuKind="button"
+    app:neuPill="false"
+    app:neuColor="@color/card"
+    app:neuRoom="7dp"
+    app:neuDepth="2.5dp"
+    app:neuBlur="4.5dp"
+    app:neuRadius="18dp" />

@@ -31,7 +31,8 @@ object Fonts {
             // El lápiz se dibuja solo. El recuadro de texto elige su letra: no es la de la interfaz.
             is PenButton, is TextBoxEditor -> Unit
             is TextView -> {
-                view.typeface = face
+                // Conserva la negrita (los títulos) y la cursiva de cada texto.
+                view.setTypeface(face, view.typeface?.style ?: Typeface.NORMAL)
                 if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i), face)
             }
             is ViewGroup -> for (i in 0 until view.childCount) walk(view.getChildAt(i), face)
