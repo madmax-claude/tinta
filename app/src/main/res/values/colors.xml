@@ -11,8 +11,6 @@
     <color name="card">#FFE6ECF3</color>
     <color name="card_stroke">#142B3A55</color>
     <color name="divider">#142B3A55</color>
-    <color name="press">#142B3A55</color>
-    <color name="selected">#263557A6</color>
     <color name="toolbar">#FFE6ECF3</color>
     <color name="popup">#FFE6ECF3</color>
 </resources>

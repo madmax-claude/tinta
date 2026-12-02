@@ -15,6 +15,8 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.util.LruCache
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import com.octavio.tinta.R
 import org.xmlpull.v1.XmlPullParser
 import kotlin.math.max
@@ -281,7 +283,7 @@ class NeuDrawable : Drawable() {
         CACHE.get(key)?.let { return it }
         val w = if (k > 0) 2 * k + 1 else max(1, key.w)
         val h = if (k > 0) 2 * k + 1 else max(1, key.h)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bmp = createBitmap(w, h)
         val c = Canvas(bmp)
         val reach = key.reach.toFloat()
         val r = RectF(reach, reach, w - reach, h - reach)
@@ -304,21 +306,20 @@ class NeuDrawable : Drawable() {
             Look.INSET, Look.INSET_ACCENT, Look.TRACK_ON -> {
                 p.color = if (key.look == Look.INSET) well(key.base) else key.fill
                 c.drawPath(path, p)
-                c.save()
-                c.clipPath(path)
-                // Un marco alrededor de la forma, afuera del recorte: sólo su sombra cae adentro.
-                val ring = Path(path)
-                val out = RectF(r)
-                out.inset(-(d + bl * 2 + 4f), -(d + bl * 2 + 4f))
-                ring.addRect(out, Path.Direction.CW)
-                ring.fillType = Path.FillType.EVEN_ODD
-                p.color = dark
-                p.setShadowLayer(bl, d, d, dark)
-                c.drawPath(ring, p)
-                p.color = light
-                p.setShadowLayer(bl, -d, -d, light)
-                c.drawPath(ring, p)
-                c.restore()
+                c.withClip(path) {
+                    // Un marco alrededor de la forma, afuera del recorte: sólo su sombra cae adentro.
+                    val ring = Path(path)
+                    val out = RectF(r)
+                    out.inset(-(d + bl * 2 + 4f), -(d + bl * 2 + 4f))
+                    ring.addRect(out, Path.Direction.CW)
+                    ring.fillType = Path.FillType.EVEN_ODD
+                    p.color = dark
+                    p.setShadowLayer(bl, d, d, dark)
+                    drawPath(ring, p)
+                    p.color = light
+                    p.setShadowLayer(bl, -d, -d, light)
+                    drawPath(ring, p)
+                }
             }
             Look.FILL -> {
                 p.color = key.fill

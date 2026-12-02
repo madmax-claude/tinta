@@ -9,8 +9,6 @@
     <color name="card">#FF2A2E35</color>
     <color name="card_stroke">#1FFFFFFF</color>
     <color name="divider">#1AFFFFFF</color>
-    <color name="press">#1FFFFFFF</color>
-    <color name="selected">#408FAEF0</color>
     <color name="toolbar">#FF2A2E35</color>
     <color name="popup">#FF2A2E35</color>
 </resources>
