@@ -237,7 +237,7 @@ class EditorActivity :
             contentDescription = getString(if (isDark) R.string.light_mode else R.string.dark_mode)
             setOnClickListener { toggleDark() }
         }
-        findViewById<View>(R.id.fit).setOnClickListener { canvas.fitToContent() }
+        findViewById<View>(R.id.fit).setOnClickListener { canvas.fitToContent(animate = true) }
         findViewById<View>(R.id.export).setOnClickListener { v ->
             Popups.exportFormats(this, shownAnchor(v)) { format, saveAs -> export(format, saveAs) }
         }
@@ -866,7 +866,7 @@ class EditorActivity :
         if (n.pages.paged) pageStrip.setPages(count, n.pages.height / n.pages.width, n.pages.names)
     }
 
-    override fun onPageClick(k: Int) = canvas.scrollToPage(k)
+    override fun onPageClick(k: Int) = canvas.scrollToPage(k, animate = true)
 
     override fun onPageMove(from: Int, to: Int) {
         loading.visibility = View.VISIBLE

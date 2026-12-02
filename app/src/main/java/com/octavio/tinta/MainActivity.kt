@@ -32,8 +32,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.IntentCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.octavio.tinta.canvas.Elements
 import com.octavio.tinta.export.ExportSaver
 import com.octavio.tinta.export.Exporter
@@ -73,6 +75,7 @@ class MainActivity : TintaActivity() {
     private lateinit var folderTitle: TextView
     private val adapter = NotesAdapter()
     private val thumbs = LruCache<String, Bitmap>(64)
+    private var notesList: RecyclerView? = null
     private val thumbLoader = Executors.newFixedThreadPool(2)
 
     /** Todas las notas, sin filtrar por carpeta. */
@@ -153,6 +156,10 @@ class MainActivity : TintaActivity() {
             }
         }
         list.adapter = adapter
+        // Una tarjeta que cambia (la nota recién editada) se repinta en su lugar, sin una copia que
+        // se funde encima: la miniatura nueva llega sola y no parpadea.
+        (list.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        notesList = list
         // Soltar en un lugar vacío de la lista: a la carpeta que se está viendo.
         drag.area(list) { if (query.isEmpty()) targetFolder() else null }
         drag.area(foldersBox.parent as View) { null }
@@ -786,10 +793,13 @@ class MainActivity : TintaActivity() {
     private fun pathName(id: String?): String? = id?.let { store.library.path(it).joinToString(" › ") { f -> f.name }.ifEmpty { null } }
 
     private fun open(id: String?) {
+        val moved = folder != id
         folder = id
         // Elegir una carpeta deja de buscar.
         if (query.isNotEmpty()) searchBox.setText("")
         showFolder()
+        // Otra carpeta empieza arriba, no a la altura en que se había dejado la anterior.
+        if (moved) notesList?.scrollToPosition(0)
     }
 
     // --- Buscar ---
@@ -1298,11 +1308,70 @@ class MainActivity : TintaActivity() {
 
         fun isGap(position: Int) = gaps == 1 && position == folders.size
 
+        /** Qué es cada fila (para reconocerla entre una lista y la otra) y lo que muestra. */
+        private var keys: List<String> = emptyList()
+        private var looks: List<String> = emptyList()
+
+        /**
+         * Muestra estas carpetas y notas. Sólo se tocan las filas que cambiaron: al volver de una
+         * nota sube ella sola, y al mover o borrar una, las demás se acomodan animadas.
+         */
         fun submit(cards: List<Library.Folder>, notes: List<NoteInfo>) {
+            val oldKeys = keys
+            val oldLooks = looks
             folders = cards
             items = notes
-            @Suppress("NotifyDataSetChanged") // lista corta; se recarga entera al volver a la pantalla
-            notifyDataSetChanged()
+            val newKeys = ArrayList<String>(itemCount)
+            val newLooks = ArrayList<String>(itemCount)
+            for (f in cards) {
+                newKeys.add("c" + f.id)
+                newLooks.add(f.name + "\u0000" + folderMeta(f))
+            }
+            if (gaps == 1) {
+                newKeys.add("hueco")
+                newLooks.add("hueco$gapSpan")
+            }
+            for (n in notes) {
+                newKeys.add("n" + n.id)
+                newLooks.add(noteTitle(n) + "\u0000" + noteMeta(n) + "\u0000" + n.modified)
+            }
+            keys = newKeys
+            looks = newLooks
+            if (oldKeys.isEmpty()) {
+                @Suppress("NotifyDataSetChanged") // la primera vez: aparece toda junta, sin animar
+                notifyDataSetChanged()
+                return
+            }
+            DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize() = oldKeys.size
+                override fun getNewListSize() = newKeys.size
+                override fun areItemsTheSame(o: Int, n: Int) = oldKeys[o] == newKeys[n]
+                override fun areContentsTheSame(o: Int, n: Int) = oldLooks[o] == newLooks[n]
+            }).dispatchUpdatesTo(this)
+        }
+
+        private fun folderMeta(f: Library.Folder): String {
+            val lib = store.library
+            val inside = lib.subtree(f.id)
+            val n = notes.count { it.folder in inside }
+            val subs = lib.children(f.id).size
+            return listOfNotNull(
+                if (n == 1) "1 nota" else "$n notas",
+                if (subs == 0) null else if (subs == 1) "1 carpeta" else "$subs carpetas",
+                // Al buscar, dónde está.
+                if (query.isNotEmpty()) lib.parentOf(f.id)?.let(::pathName) else null,
+            ).joinToString(" · ")
+        }
+
+        private fun noteTitle(info: NoteInfo) = if (info.damaged) getString(R.string.damaged_note) else info.title
+
+        private fun noteMeta(info: NoteInfo): String {
+            val ago = DateUtils.getRelativeTimeSpanString(info.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+            val where = if (folder == null) pathName(info.folder) else null
+            return when {
+                info.damaged -> getString(R.string.damaged_note_meta)
+                else -> snippets[info.id] ?: listOfNotNull(ago, "${info.strokeCount} trazos", where).joinToString(" · ")
+            }
         }
 
         override fun getItemCount() = folders.size + gaps + items.size
@@ -1335,20 +1404,11 @@ class MainActivity : TintaActivity() {
             private val more: View = view.findViewById(R.id.more)
 
             fun bind(f: Library.Folder) {
-                val lib = store.library
                 val face = Fonts.typeface(prefs.font)
                 title.typeface = face
                 meta.typeface = face
                 title.text = f.name
-                val inside = lib.subtree(f.id)
-                val n = notes.count { it.folder in inside }
-                val subs = lib.children(f.id).size
-                meta.text = listOfNotNull(
-                    if (n == 1) "1 nota" else "$n notas",
-                    if (subs == 0) null else if (subs == 1) "1 carpeta" else "$subs carpetas",
-                    // Al buscar, dónde está.
-                    if (query.isNotEmpty()) lib.parentOf(f.id)?.let(::pathName) else null,
-                ).joinToString(" · ")
+                meta.text = folderMeta(f)
                 itemView.setOnClickListener { open(f.id) }
                 itemView.setOnLongClickListener {
                     drag.start(itemView, FolderDrag.Item.Folder(f.id), 0.9f) { folderMenu(more, f) }
@@ -1374,13 +1434,8 @@ class MainActivity : TintaActivity() {
                 val face = Fonts.typeface(prefs.font)
                 title.typeface = face
                 meta.typeface = face
-                title.text = if (info.damaged) getString(R.string.damaged_note) else info.title
-                val ago = DateUtils.getRelativeTimeSpanString(info.modified, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                val where = if (folder == null) pathName(info.folder) else null
-                meta.text = when {
-                    info.damaged -> getString(R.string.damaged_note_meta)
-                    else -> snippets[info.id] ?: listOfNotNull(ago, "${info.strokeCount} trazos", where).joinToString(" · ")
-                }
+                title.text = noteTitle(info)
+                meta.text = noteMeta(info)
                 itemView.setOnClickListener { openNote(info.id) }
                 // Mantener apretada la levanta para llevarla a una carpeta; sin moverla, el menú.
                 itemView.setOnLongClickListener {
@@ -1391,15 +1446,33 @@ class MainActivity : TintaActivity() {
                 more.setOnClickListener { showMenu(it, info) }
 
                 val key = "${info.id}@${info.modified}"
+                // Si es la misma nota con otra versión (recién editada), la miniatura vieja queda
+                // hasta que llega la nueva: no se ve el papel vacío un instante.
+                val sameNote = (thumb.tag as? String)?.substringBefore('@') == info.id
                 thumb.tag = key
+                thumb.animate().cancel()
+                thumb.alpha = 1f
                 val cached = thumbs.get(key)
-                thumb.setImageBitmap(cached)
-                if (cached != null) return
+                if (cached != null) {
+                    thumb.setImageBitmap(cached)
+                    return
+                }
+                val keep = sameNote && thumb.drawable != null
+                if (!keep) thumb.setImageDrawable(null)
                 val file = store.thumbnail(info.id)
                 thumbLoader.execute {
-                    val bitmap = BitmapFactory.decodeFile(file.path) ?: return@execute
+                    // Directo a la GPU, en este hilo: así no se sube al desplazar la lista.
+                    val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.HARDWARE })
+                        ?: return@execute
                     thumbs.put(key, bitmap)
-                    thumb.post { if (thumb.tag == key) thumb.setImageBitmap(bitmap) }
+                    thumb.post {
+                        if (thumb.tag != key) return@post
+                        thumb.setImageBitmap(bitmap)
+                        if (!keep) {
+                            thumb.alpha = 0f
+                            thumb.animate().alpha(1f).setDuration(THUMB_FADE_MS).start()
+                        }
+                    }
                 }
             }
         }
@@ -1411,6 +1484,9 @@ class MainActivity : TintaActivity() {
         const val GAP = 2
         const val NO_FOLDER = "-"
         const val SEARCH_DELAY_MS = 300L
+
+        /** Lo que tarda en aparecer una miniatura que no estaba en memoria. */
+        const val THUMB_FADE_MS = 150L
         const val REFILTER_MS = 400L
 
         /** Lado más largo de la foto guardada: alcanza para la lista en la Tab P12 sin una foto enorme. */
