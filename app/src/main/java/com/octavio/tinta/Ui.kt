@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.core.view.WindowInsetsCompat
 import com.octavio.tinta.ui.Fonts
 import java.io.File
@@ -76,29 +77,29 @@ fun View.padForSystemBars(fullscreen: () -> Boolean = { false }) {
  */
 fun View.showSoftly() {
     val leaving = getTag(R.id.hiding) == true
-    if (visibility == View.VISIBLE && !leaving) return
+    if (isVisible && !leaving) return
     animate().cancel()
     setTag(R.id.hiding, null)
-    if (visibility != View.VISIBLE) {
+    if (!isVisible) {
         alpha = 0f
         scaleX = SOFT_SCALE
         scaleY = SOFT_SCALE
-        visibility = View.VISIBLE
+        isVisible = true
     }
     animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(SOFT_IN_MS).setInterpolator(DecelerateInterpolator(1.5f)).start()
 }
 
 /** Esconde la vista fundiéndose (rápido, para no estorbar). Al terminar queda GONE. */
 fun View.hideSoftly() {
-    if (visibility != View.VISIBLE || getTag(R.id.hiding) == true) return
+    if (!isVisible || getTag(R.id.hiding) == true) return
     if (!isAttachedToWindow || !isLaidOut) {
-        visibility = View.GONE
+        isVisible = false
         return
     }
     setTag(R.id.hiding, true)
     animate().cancel()
     animate().alpha(0f).setDuration(SOFT_OUT_MS).setInterpolator(AccelerateInterpolator()).withEndAction {
-        visibility = View.GONE
+        isVisible = false
         alpha = 1f
         scaleX = 1f
         scaleY = 1f
