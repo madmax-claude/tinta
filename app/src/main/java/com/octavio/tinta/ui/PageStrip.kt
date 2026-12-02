@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
+import com.octavio.tinta.fadeNextChange
 import com.octavio.tinta.tip
 import kotlin.math.abs
 
@@ -164,6 +165,7 @@ class PageStrip(context: Context, private val thumbs: PageThumbs) : FrameLayout(
     fun setCollapsed(collapsed: Boolean, notify: Boolean = false) {
         if (this.collapsed == collapsed) return
         this.collapsed = collapsed
+        if (notify) fadeNextChange(this, panel, tab)
         apply()
         if (notify) callbacks?.onStripCollapsed(collapsed)
     }

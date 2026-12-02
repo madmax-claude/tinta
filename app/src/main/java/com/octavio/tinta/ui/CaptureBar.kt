@@ -9,6 +9,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
+import com.octavio.tinta.hideSoftly
+import com.octavio.tinta.showSoftly
 import com.octavio.tinta.tip
 
 /** Qué hacer con la captura recién marcada; flota arriba (o abajo) del recuadro. */
@@ -52,10 +54,10 @@ class CaptureBar(context: Context) : LinearLayout(context) {
     /** Arriba del recuadro (en coordenadas del padre) si entra; si no, abajo o adentro. Null la esconde. */
     fun showFor(target: RectF?) {
         if (target == null) {
-            visibility = GONE
+            hideSoftly()
             return
         }
-        visibility = VISIBLE
+        showSoftly()
         val parent = parent as? ViewGroup ?: return
         if (width == 0) {
             post { showFor(target) }

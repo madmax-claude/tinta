@@ -42,4 +42,19 @@
         <item name="android:textSize">15sp</item>
     </style>
 
+    <!-- Ventanitas (Popups.place): entran desde el lado del botón y se van fundiéndose. -->
+    <style name="PopupFromTop">
+        <item name="android:windowEnterAnimation">@anim/popup_enter_top</item>
+        <item name="android:windowExitAnimation">@anim/popup_exit</item>
+    </style>
+
+    <style name="PopupFromBottom">
+        <item name="android:windowEnterAnimation">@anim/popup_enter_bottom</item>
+        <item name="android:windowExitAnimation">@anim/popup_exit</item>
+    </style>
+
+    <style name="PopupFromCenter">
+        <item name="android:windowEnterAnimation">@anim/popup_enter_center</item>
+        <item name="android:windowExitAnimation">@anim/popup_exit</item>
+    </style>
 </resources>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una ventanita aparece desde el lado del botón que la abrió: se funde y crece un poco. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/decelerate_cubic"
+    android:shareInterpolator="true">
+    <alpha
+        android:duration="140"
+        android:fromAlpha="0"
+        android:toAlpha="1" />
+    <scale
+        android:duration="170"
+        android:fromXScale="0.95"
+        android:fromYScale="0.92"
+        android:pivotX="50%"
+        android:pivotY="100%"
+        android:toXScale="1"
+        android:toYScale="1" />
+</set>

@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
+import com.octavio.tinta.fadeNextChange
 import com.octavio.tinta.tip
 import kotlin.math.abs
 
@@ -275,6 +276,7 @@ class ToolDock(context: Context) : FrameLayout(context) {
 
     fun setState(right: Boolean, collapsed: Boolean) {
         val changed = right != this.right || collapsed != userCollapsed
+        if (collapsed != this.collapsed && right == this.right) fadeNextChange(this, panel, tab)
         if (autoCollapsed && !collapsed) pinnedOpen = true
         if (collapsed) pinnedOpen = false
         userCollapsed = collapsed

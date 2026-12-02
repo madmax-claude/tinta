@@ -8,6 +8,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.text.InputType
 import android.view.View
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.Gravity
 import android.widget.EditText
@@ -67,6 +69,59 @@ fun View.padForSystemBars(fullscreen: () -> Boolean = { false }) {
             .build()
     }
 }
+
+/**
+ * Muestra la vista fundiéndose y creciendo un poco, si estaba escondida o se estaba yendo. Si ya
+ * se ve, no hace nada: se puede llamar en cada cuadro mientras sigue a algo.
+ */
+fun View.showSoftly() {
+    val leaving = getTag(R.id.hiding) == true
+    if (visibility == View.VISIBLE && !leaving) return
+    animate().cancel()
+    setTag(R.id.hiding, null)
+    if (visibility != View.VISIBLE) {
+        alpha = 0f
+        scaleX = SOFT_SCALE
+        scaleY = SOFT_SCALE
+        visibility = View.VISIBLE
+    }
+    animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(SOFT_IN_MS).setInterpolator(DecelerateInterpolator(1.5f)).start()
+}
+
+/** Esconde la vista fundiéndose (rápido, para no estorbar). Al terminar queda GONE. */
+fun View.hideSoftly() {
+    if (visibility != View.VISIBLE || getTag(R.id.hiding) == true) return
+    if (!isAttachedToWindow || !isLaidOut) {
+        visibility = View.GONE
+        return
+    }
+    setTag(R.id.hiding, true)
+    animate().cancel()
+    animate().alpha(0f).setDuration(SOFT_OUT_MS).setInterpolator(AccelerateInterpolator()).withEndAction {
+        visibility = View.GONE
+        alpha = 1f
+        scaleX = 1f
+        scaleY = 1f
+        setTag(R.id.hiding, null)
+    }.start()
+}
+
+/**
+ * En el próximo cambio de visibilidad, `views` (hijas de `owner`) aparecen o se van con un fundido
+ * corto en vez de saltar. Sólo si `owner` ya está en pantalla: al armarla no anima.
+ */
+fun fadeNextChange(owner: View, vararg views: View) {
+    val parent = owner.parent as? android.view.ViewGroup ?: return
+    if (!owner.isLaidOut || !owner.isAttachedToWindow) return
+    val fade = android.transition.Fade().setDuration(SOFT_SWAP_MS)
+    for (v in views) fade.addTarget(v)
+    android.transition.TransitionManager.beginDelayedTransition(parent, fade)
+}
+
+private const val SOFT_SWAP_MS = 150L
+private const val SOFT_SCALE = 0.94f
+private const val SOFT_IN_MS = 140L
+private const val SOFT_OUT_MS = 90L
 
 fun Activity.askText(title: CharSequence, initial: String, multiline: Boolean = false, onOk: (String) -> Unit) {
     val input = EditText(this).apply {
