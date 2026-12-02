@@ -22,20 +22,31 @@ object Fonts {
     fun typeface(id: String?): Typeface = Typeface.create(fromId(id).family, Typeface.NORMAL)
 
     fun apply(view: View, id: String?) {
-        val face = typeface(id)
-        walk(view, face)
+        walk(view, typeface(id), fromId(id))
     }
 
-    private fun walk(view: View, face: Typeface) {
+    /** Pone la letra `id` en negrita (los títulos de las tarjetas). */
+    fun bold(view: TextView, id: String?) = set(view, typeface(id), fromId(id), Typeface.BOLD)
+
+    /**
+     * Pone la letra conservando el estilo. La informal no trae negrita y Android no la imita: se
+     * engrosa a mano, así los títulos se distinguen también con ella.
+     */
+    private fun set(view: TextView, face: Typeface, family: Family, style: Int) {
+        view.setTypeface(face, style)
+        if (style and Typeface.BOLD != 0 && family == Family.CASUAL) view.paint.isFakeBoldText = true
+    }
+
+    private fun walk(view: View, face: Typeface, family: Family) {
         when (view) {
             // El lápiz se dibuja solo. El recuadro de texto elige su letra: no es la de la interfaz.
             is PenButton, is TextBoxEditor -> Unit
             is TextView -> {
                 // Conserva la negrita (los títulos) y la cursiva de cada texto.
-                view.setTypeface(face, view.typeface?.style ?: Typeface.NORMAL)
-                if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i), face)
+                set(view, face, family, view.typeface?.style ?: Typeface.NORMAL)
+                if (view is ViewGroup) for (i in 0 until view.childCount) walk(view.getChildAt(i), face, family)
             }
-            is ViewGroup -> for (i in 0 until view.childCount) walk(view.getChildAt(i), face)
+            is ViewGroup -> for (i in 0 until view.childCount) walk(view.getChildAt(i), face, family)
         }
     }
 }

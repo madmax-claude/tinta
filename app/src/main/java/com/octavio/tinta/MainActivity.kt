@@ -1420,7 +1420,7 @@ class MainActivity : TintaActivity() {
 
             fun bind(f: Library.Folder) {
                 val face = Fonts.typeface(prefs.font)
-                title.setTypeface(face, android.graphics.Typeface.BOLD)
+                Fonts.bold(title, prefs.font)
                 meta.typeface = face
                 title.text = f.name
                 meta.text = folderMeta(f)
@@ -1448,7 +1448,7 @@ class MainActivity : TintaActivity() {
 
             fun bind(info: NoteInfo) {
                 val face = Fonts.typeface(prefs.font)
-                title.setTypeface(face, android.graphics.Typeface.BOLD)
+                Fonts.bold(title, prefs.font)
                 meta.typeface = face
                 title.text = noteTitle(info)
                 meta.text = noteMeta(info)
