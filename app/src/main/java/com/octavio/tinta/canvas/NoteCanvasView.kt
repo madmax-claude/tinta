@@ -368,6 +368,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     private var glide: Glide? = null
     private val glidePose = FloatArray(3)
     private val range = FloatArray(2)
+    private val ahead = FloatArray(2)
+    private val prefetchView = RectF()
+
+    /**
+     * Pide las imágenes (las páginas de un PDF, las fotos) que se van a ver con la cámara en
+     * (tx, ty, scale), para que ya estén leídas cuando la vista llegue ahí moviéndose sola.
+     */
+    private fun prefetchImages(tx: Float, ty: Float, scale: Float) {
+        if (images.isEmpty() || width == 0 || height == 0) return
+        prefetchView.set(-tx / scale, -ty / scale, (width - tx) / scale, (height - ty) / scale)
+        for (img in images) if (RectF.intersects(prefetchView, Elements.imageBounds(img))) ImageCache.prefetch(img.file)
+    }
 
     /** La vista se mueve sola: no se graban baldosas, como con los dedos. */
     private val cameraMoving get() = flinging || glide != null
@@ -384,6 +396,8 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
             cameraStepped()
         }
         if (running && !scroller.isFinished) {
+            CameraMotion.lookAhead((scroller.finalX - x).toFloat(), (scroller.finalY - y).toFloat(), scroller.currVelocity, LOOK_AHEAD_S, ahead)
+            prefetchImages(camera.tx + ahead[0], camera.ty + ahead[1], camera.scale)
             postOnAnimation(flingTick)
         } else {
             flinging = false
@@ -451,6 +465,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         val ty1 = camera.ty
         val s1 = camera.scale
         if (abs(tx1 - tx0) < 0.5f && abs(ty1 - ty0) < 0.5f && abs(s1 - s0) < s0 * 1e-3f) return
+        prefetchImages(tx1, ty1, s1)
         camera.place(tx0, ty0, s0)
         glide = Glide(tx0, ty0, s0, tx1, ty1, s1, System.nanoTime())
         postOnAnimation(glideTick)
@@ -483,6 +498,8 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         flingX = 0
         flingY = 0
         scroller.fling(0, 0, vx.toInt(), vy.toInt(), minX, maxX, minY, maxY, if (minX == maxX) 0 else over, if (minY == maxY) 0 else over)
+        // Lo de donde va a frenar se pide primero: es lo que se va a mirar.
+        prefetchImages(camera.tx + scroller.finalX, camera.ty + scroller.finalY, camera.scale)
         flinging = true
         postOnAnimation(flingTick)
     }
@@ -4663,6 +4680,9 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
         /** Con hojas, cuánto puede pasar el borde de la primera o la última al deslizar. */
         const val PAGE_EDGE_DP = 16f
+
+        /** Mientras la vista se desliza sola, se piden las imágenes que van a aparecer en este tiempo (s). */
+        const val LOOK_AHEAD_S = 0.3f
 
         /** Rebote al llegar al borde deslizando. */
         const val FLING_OVER_DP = 40f

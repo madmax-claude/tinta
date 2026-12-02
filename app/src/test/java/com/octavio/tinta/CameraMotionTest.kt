@@ -120,4 +120,28 @@ class CameraMotionTest {
         assertEquals(1f, CameraMotion.doubleTapZoom(2f, 1f, 2f), 0f)
         assertEquals(1f, CameraMotion.doubleTapZoom(0.4f, 1f, 2f), 0f)
     }
+
+    @Test
+    fun lookAheadFollowsTheSpeedTowardsTheEnd() {
+        val d = FloatArray(2)
+        // 3000 px/s durante 0,3 s: 900 px, en la dirección de lo que falta.
+        CameraMotion.lookAhead(0f, -5000f, 3000f, 0.3f, d)
+        assertEquals(0f, d[0], 1e-3f)
+        assertEquals(-900f, d[1], 1e-3f)
+        CameraMotion.lookAhead(3000f, 4000f, 1000f, 0.5f, d)
+        assertEquals(300f, d[0], 1e-3f)
+        assertEquals(400f, d[1], 1e-3f)
+    }
+
+    @Test
+    fun lookAheadStopsWhereTheGlideStops() {
+        val d = FloatArray(2)
+        CameraMotion.lookAhead(200f, 0f, 8000f, 0.3f, d)
+        assertEquals(200f, d[0], 1e-3f)
+        assertEquals(0f, d[1], 1e-3f)
+        // Ya llegó: nada que mirar adelante.
+        CameraMotion.lookAhead(0.2f, 0.3f, 8000f, 0.3f, d)
+        assertEquals(0f, d[0], 0f)
+        assertEquals(0f, d[1], 0f)
+    }
 }

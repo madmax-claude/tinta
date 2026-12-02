@@ -91,6 +91,24 @@ object CameraMotion {
     fun doubleTapZoom(current: Float, home: Float, near: Float): Float =
         if (abs(current / home - 1f) < HOME_TOLERANCE) near else home
 
+    /**
+     * Dónde va a estar la vista dentro de `lead` segundos mientras se desliza sola: el corrimiento
+     * (px de pantalla, en `out` = [dx, dy]) desde donde está ahora, en la dirección de lo que le
+     * falta (`remX`, `remY`) y a la velocidad que lleva (`speed`, px/s), sin pasarse de donde frena.
+     * Sirve para pedir antes las imágenes que van a aparecer.
+     */
+    fun lookAhead(remX: Float, remY: Float, speed: Float, lead: Float, out: FloatArray) {
+        val rem = kotlin.math.hypot(remX, remY)
+        if (rem < 1f) {
+            out[0] = 0f
+            out[1] = 0f
+            return
+        }
+        val d = min(rem, max(0f, speed) * lead)
+        out[0] = remX / rem * d
+        out[1] = remY / rem * d
+    }
+
     /** Cuánto se puede alejar el zoom de `home` y seguir contando como que está ahí. */
     const val HOME_TOLERANCE = 0.05f
 }
