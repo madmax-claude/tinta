@@ -4001,6 +4001,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                 // que son las que tardan más de un cuadro; aunque esté vieja (después de escribir),
                 // sirve igual hasta que llegan las baldosas.
                 if (tiles.needsBackdrop(view)) {
+                    drawImagesUnder(canvas)
                     val crowded = chunks.count(view.left, view.top, view.right, view.bottom) > CROWDED
                     if (crowded && !overview.hasImage && !overview.isCurrent(version)) {
                         overview.request(strokes.toList(), version, dark, vistaModified, vistaCount)
@@ -4097,6 +4098,21 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
 
         /** Imágenes y gráficos, sin baldosas: mientras la nota se muestra con la foto guardada. */
+        /**
+         * Las imágenes a la vista (las hojas de un PDF importado, las fotos), debajo de las
+         * baldosas: mientras la hoja se mueve no se graban baldosas nuevas, y sin esto las
+         * páginas aparecían recién al frenar. Dibujar una imagen ya decodificada es una textura
+         * en la GPU; donde la baldosa ya está, la tapa con lo mismo.
+         */
+        private fun drawImagesUnder(canvas: Canvas) {
+            for (img in images) {
+                val bounds = Elements.imageBounds(img)
+                if (!RectF.intersects(view, bounds)) continue
+                val bitmap = ImageCache.get(img.file) { damage(bounds) } ?: continue
+                Elements.drawImage(canvas, img, bitmap)
+            }
+        }
+
         private fun drawLoose(canvas: Canvas) {
             val l = view.left - view.width()
             val t = view.top - view.height()
