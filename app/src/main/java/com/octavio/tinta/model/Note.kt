@@ -9,17 +9,42 @@ enum class Background(val id: Int, val label: String) {
     GRID(0, "Cuadrícula"),
     GRID_LARGE(5, "Cuadrícula grande"),
     GRAPH(6, "Milimetrado"),
+    AXES(19, "Ejes cartesianos"),
+    POLAR(20, "Polar"),
+    SEMILOG(21, "Semilogarítmico"),
+    LOGLOG(22, "Log-log"),
     LINES(1, "Rayado"),
     LINES_WIDE(7, "Rayado ancho"),
+    LINES_MARGIN(13, "Rayado con margen"),
+    HANDWRITING(14, "Caligrafía"),
+    COLUMNS(16, "Dos columnas"),
     DOTS_SMALL(10, "Puntos chicos"),
     DOTS(2, "Puntos"),
     ISOMETRIC(8, "Isométrica"),
     HEX(11, "Hexágonos"),
+    TODO(15, "Lista de tareas"),
+    CORNELL(17, "Cornell"),
+    WEEK(18, "Semana"),
     MUSIC(9, "Pentagrama"),
-    ERRORS(12, "Hoja de errores");
+    ERRORS(12, "Hoja de errores"),
+
+    /**
+     * Una imagen elegida por el usuario: la de la carpeta de medios de la nota
+     * ([com.octavio.tinta.storage.NoteStore.DESIGN]). Una por nota.
+     */
+    CUSTOM(30, "Diseño propio");
+
+    /** Se arma sobre la hoja entera (títulos, columnas, un centro): en una nota infinita se repite una A4. */
+    val perSheet: Boolean
+        get() = this == ERRORS || this == CORNELL || this == WEEK || this == AXES || this == POLAR ||
+            this == COLUMNS || this == CUSTOM
 
     companion object {
+        /** `id` es lo que se guarda en el archivo y en las hojas: no cambiarlo ni reusarlo. */
         fun fromId(id: Int): Background = entries.firstOrNull { it.id == id } ?: GRID
+
+        /** Los que se dibujan solos, para los selectores (el diseño propio va aparte). */
+        val patterns: List<Background> get() = entries.filter { it != CUSTOM }
     }
 }
 

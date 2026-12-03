@@ -46,6 +46,7 @@ object Exporter {
         val strokes = n.strokes
         val out = ArrayList<File>()
         val bounds = Render.bounds(strokes, n.images, n.texts, n.widgets)
+        val design = NoteStore.get(context).designFile(n.id)
         if (n.pages.paged) {
             val used = n.pages.used(if (bounds == null) Float.NaN else n.pages.endOf(bounds.right, bounds.bottom))
             // Unos 250 puntos por pulgada: se lee bien en el celular y no pesa tanto.
@@ -54,7 +55,7 @@ object Exporter {
             val imageSide = pagePngImageSide(n.pages)
             for (k in 0 until used) {
                 val bitmap = Render.page(
-                    strokes, n.images, n.texts, n.widgets, n.background, n.pages, k, width, n.paperColor, imageSide,
+                    strokes, n.images, n.texts, n.widgets, n.background, n.pages, k, width, n.paperColor, design, imageSide,
                 )
                 out.add(save(context, bitmap, if (used == 1) name else "$name - hoja ${k + 1}"))
             }
@@ -64,7 +65,7 @@ object Exporter {
             val scale = min(2f, min(MAX_SIDE / max(r.width(), r.height()), sqrt(MAX_PIXELS / (r.width() * r.height()))))
             val count = n.pages.count(b.bottom)
             val bitmap = Render.area(
-                strokes, n.images, n.texts, n.widgets, n.background, n.pages, count, r, scale, n.paperColor,
+                strokes, n.images, n.texts, n.widgets, n.background, n.pages, count, r, scale, n.paperColor, design,
                 areaPngImageSide(r.width(), r.height(), scale),
             )
             out.add(save(context, bitmap, name))
@@ -270,7 +271,7 @@ object Exporter {
         }
         when (format) {
             Format.PDF -> store.io.execute {
-                runCatching { Render.pdf(activity, n.title, n.strokes, n.images, n.texts, n.widgets, n.background, n.pages, n.paperColor, pages) }
+                runCatching { Render.pdf(activity, n.title, n.strokes, n.images, n.texts, n.widgets, n.background, n.pages, n.paperColor, store.designFile(n.id), pages) }
                     .onSuccess { f -> done(listOf(f), MIME_PDF) }
                     .onFailure(::fail)
             }

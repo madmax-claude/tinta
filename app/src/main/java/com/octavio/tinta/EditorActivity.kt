@@ -65,6 +65,7 @@ import com.octavio.tinta.model.Transform
 import com.octavio.tinta.model.Viewport
 import com.octavio.tinta.model.Widget
 import com.octavio.tinta.storage.CloudBackup
+import com.octavio.tinta.storage.Designs
 import com.octavio.tinta.storage.EditorSave
 import com.octavio.tinta.storage.HandText
 import com.octavio.tinta.storage.ImageImport
@@ -206,6 +207,22 @@ class EditorActivity :
     }
     private val askMicrophone = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording() else toast("Sin permiso para el micrófono no se puede grabar")
+    }
+
+    /** Qué hacer con el diseño que se termine de agregar: ponerlo donde se pidió (la nota, una hoja). */
+    private var designTarget: ((File) -> Unit)? = null
+    private val pickDesign = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = designTarget
+        designTarget = null
+        if (uri == null) return@registerForActivityResult
+        toast("Agregando el diseño…")
+        store.io.execute {
+            val result = runCatching { Designs.add(this, uri) }
+            runOnUiThread {
+                result.onSuccess { f -> target?.invoke(f) ?: toast("Diseño agregado a «Mis diseños»") }
+                    .onFailure { toast("No se pudo usar ese archivo: ${it.message}") }
+            }
+        }
     }
 
     /** "Guardar como…" de una exportación. Tiene que existir antes de que la pantalla arranque. */
@@ -501,6 +518,7 @@ class EditorActivity :
         canvas.mediaDir = store.mediaDir(n.id)
         canvas.paperStyle = n.background
         canvas.paperColor = n.paperColor
+        loadDesign(n)
         canvas.pages = n.pages
         canvas.restoreViewport(n.viewport)
         canvas.strokes = n.strokes
@@ -830,7 +848,7 @@ class EditorActivity :
         pageStrip.setPages(canvas.pageCount, n.pages.height / n.pages.width, n.pages.names)
         if (snapshot) {
             pageThumbs.update(
-                PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor),
+                PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor, store.designFile(n.id)),
             )
             pageStrip.refresh()
         }
@@ -1462,6 +1480,7 @@ class EditorActivity :
         val pages = n.pages
         val pageCount = canvas.pageCount
         val paperColor = n.paperColor
+        val design = store.designFile(n.id)
         // Al menos 3 px por dp, o lo de la pantalla si está más cerca, sin pasar de 4096 px de
         // lado ni de 12 Mpx.
         val wanted = maxOf(CAPTURE_PX_PER_DP, canvas.camera.scale)
@@ -1469,7 +1488,7 @@ class EditorActivity :
         hint(getString(R.string.capture_working))
         Thread({
             val result = runCatching {
-                val bitmap = Render.area(strokes, images, texts, widgets, background, pages, pageCount, area, scale, paperColor)
+                val bitmap = Render.area(strokes, images, texts, widgets, background, pages, pageCount, area, scale, paperColor, design)
                 val out = ByteArrayOutputStream()
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 bitmap.recycle()
@@ -1658,10 +1677,11 @@ class EditorActivity :
             onInsert = { after ->
                 val at = if (after) k + 1 else k
                 val noteBg = note?.background ?: canvas.paperStyle
-                Popups.backgrounds(this, anchor, "Fondo de la hoja nueva", noteBg, isDark) { bg ->
+                fun insert(bg: Background) {
                     loading.visibility = View.VISIBLE
                     canvas.insertSheet(at, bg) { loading.visibility = View.GONE }
                 }
+                Popups.backgrounds(this, anchor, "Fondo de la hoja nueva", noteBg, isDark, designChoices { insert(Background.CUSTOM) }) { bg -> insert(bg) }
             },
             onDuplicate = {
                 loading.visibility = View.VISIBLE
@@ -1670,9 +1690,10 @@ class EditorActivity :
             onRename = { renamePage(k) },
             onPagePaper = {
                 val noteBg = note?.background ?: canvas.paperStyle
-                Popups.backgrounds(this, anchor, "Fondo de esta hoja", canvas.pages.paperOf(k, noteBg), isDark) { bg ->
-                    canvas.setPagePaper(k, bg)
-                }
+                Popups.backgrounds(
+                    this, anchor, "Fondo de esta hoja", canvas.pages.paperOf(k, noteBg), isDark,
+                    designChoices { canvas.setPagePaper(k, Background.CUSTOM) },
+                ) { bg -> canvas.setPagePaper(k, bg) }
             },
             onDelete = {
                 confirm(getString(R.string.delete_page, k + 1), getString(R.string.delete)) { shift(k, delete = true) }
@@ -1992,13 +2013,86 @@ class EditorActivity :
                 changed(redraw = false)
                 updatePageStrip(snapshot = true)
             },
-            onBackground = { bg ->
-                n.background = bg
-                canvas.paperStyle = bg
-                prefs.newBackground = bg
-                changed(redraw = false)
-            },
+            onBackground = { bg -> setNoteBackground(bg, null) },
+            designs = designChoices { f -> setNoteBackground(Background.CUSTOM, f) },
         )
+    }
+
+    /**
+     * El fondo de toda la nota, que pasa a ser el de las notas nuevas. Con diseño propio, `design`
+     * es el de «Mis diseños» que se eligió: sólo así lo llevan también las notas nuevas.
+     */
+    private fun setNoteBackground(bg: Background, design: File?) {
+        val n = note ?: return
+        n.background = bg
+        canvas.paperStyle = bg
+        if (bg != Background.CUSTOM) {
+            prefs.newBackground = bg
+        } else if (design != null && design.parentFile == Designs.dir(this)) {
+            prefs.newBackground = bg
+            prefs.newDesign = design.name
+        }
+        changed(redraw = false)
+    }
+
+    // --- Diseño propio ---
+
+    /** Decodifica el diseño propio de la nota (si tiene) fuera de la pantalla. */
+    private fun loadDesign(n: Note) {
+        canvas.design = null
+        val file = store.designFile(n.id)
+        store.io.execute {
+            val bitmap = if (file.isFile) Elements.decode(file, DESIGN_SIDE, hardware = false) else null
+            if (bitmap != null) runOnUiThread { if (note === n) canvas.design = bitmap }
+        }
+    }
+
+    /**
+     * Las opciones de diseño propio para un selector de fondo. `apply` pone el fondo donde se pidió,
+     * una vez que el diseño elegido ya es el de la nota.
+     */
+    private fun designChoices(apply: (File) -> Unit) = Popups.DesignChoices(
+        noteDesign = note?.let { store.designFile(it.id) }?.takeIf { it.isFile },
+        saved = Designs.list(this),
+        onPick = { f -> useDesign(f) { apply(f) } },
+        onAdd = {
+            designTarget = { f -> useDesign(f) { apply(f) } }
+            pickDesign.launch(arrayOf("image/*", "application/pdf"))
+        },
+        onRemove = { f ->
+            confirm("¿Sacar este diseño de «Mis diseños»? Las notas que ya lo usan lo conservan.", "Sacar") {
+                Designs.delete(f)
+                if (prefs.newDesign == f.name) {
+                    prefs.newDesign = null
+                    if (prefs.newBackground == Background.CUSTOM) prefs.newBackground = Background.GRID
+                }
+            }
+        },
+    )
+
+    /**
+     * Hace de `design` el diseño propio de la nota (lo copia a su carpeta si es otro), lo decodifica
+     * para la pantalla y después llama a `then`.
+     */
+    private fun useDesign(design: File, then: () -> Unit) {
+        val n = note ?: return
+        val target = store.designFile(n.id)
+        store.io.execute {
+            val result = runCatching {
+                if (design != target && !Designs.same(design, target)) Designs.copyTo(design, target)
+                Elements.decode(target, DESIGN_SIDE, hardware = false) ?: error("no se pudo leer la imagen")
+            }
+            runOnUiThread {
+                if (note !== n) return@runOnUiThread
+                result.onSuccess { bitmap ->
+                    canvas.design = bitmap
+                    pageThumbs.clear()
+                    then()
+                    changed(redraw = false)
+                    updatePageStrip(snapshot = true)
+                }.onFailure { toast("No se pudo usar el diseño: ${it.message}") }
+            }
+        }
     }
 
     /**
@@ -2090,7 +2184,7 @@ class EditorActivity :
                     this,
                     used,
                     canvas.currentPage(),
-                    PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor),
+                    PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor, store.designFile(n.id)),
                 ) { which ->
                     if (which.isEmpty()) toast("Marcá al menos una hoja") else exportNow(format, which, saveAs)
                 }
@@ -2126,6 +2220,9 @@ class EditorActivity :
 
         /** Las miniaturas se rehacen este tiempo después del último cambio. */
         private const val THUMBS_DELAY_MS = 1200L
+
+        /** Lado mayor del diseño propio en pantalla: una A4 se ve nítida hasta un zoom de 2 o 3. */
+        private const val DESIGN_SIDE = 2048
 
         /** Cuánto esperar para ver si la otra mitad sigue a la vista después de dejar de verse esta. */
         private const val CLOSED_CHECK_MS = 800L
@@ -2165,7 +2262,14 @@ class EditorActivity :
         /** Una nota nueva con la hoja y el fondo que se usaron la última vez. */
         fun createNote(store: NoteStore, prefs: Prefs, folder: String?): Note {
             val title = SimpleDateFormat("'Nota del' d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-AR")).format(Date())
-            return store.create(title, prefs.newBackground, PageLayout(prefs.newPageSize, prefs.newLandscape), folder, prefs.newPaperColor)
+            // Con diseño propio, la nota nueva se lleva una copia; si ya no está en «Mis diseños», cuadrícula.
+            var background = prefs.newBackground
+            val design = if (background == Background.CUSTOM) prefs.newDesign?.let { File(prefs.designsDir, it) }?.takeIf { it.isFile } else null
+            if (background == Background.CUSTOM && design == null) background = Background.GRID
+            val note = store.create(title, background, PageLayout(prefs.newPageSize, prefs.newLandscape), folder, prefs.newPaperColor)
+            // En el hilo de disco, antes de que el editor cargue la nota (va por el mismo hilo).
+            if (design != null) store.io.execute { runCatching { Designs.copyTo(design, store.designFile(note.id)) } }
+            return note
         }
     }
 }
