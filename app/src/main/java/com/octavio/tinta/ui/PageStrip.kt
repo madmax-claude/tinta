@@ -461,7 +461,8 @@ class PageStrip(context: Context, private val thumbs: PageThumbs) : FrameLayout(
         }
     }
 
-    private companion object {
-        const val THUMB_DP = 96f
+    companion object {
+        /** Ancho de cada miniatura (también al dibujarlas, en EditorActivity). */
+        const val THUMB_DP = 118f
     }
 }

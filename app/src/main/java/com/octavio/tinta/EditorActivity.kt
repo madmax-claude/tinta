@@ -1001,7 +1001,7 @@ class EditorActivity :
         box.addView(player, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
             topMargin = dp(12f).toInt()
         })
-        pageThumbs = PageThumbs(dp(96f).toInt())
+        pageThumbs = PageThumbs(dp(com.octavio.tinta.ui.PageStrip.THUMB_DP).toInt())
         pageStrip = PageStrip(this, pageThumbs)
         pageStrip.callbacks = this
         box.addView(pageStrip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START).apply {
