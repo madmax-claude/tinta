@@ -34,7 +34,8 @@ object Fonts {
      */
     private fun set(view: TextView, face: Typeface, family: Family, style: Int) {
         view.setTypeface(face, style)
-        if (style and Typeface.BOLD != 0 && family == Family.CASUAL) view.paint.isFakeBoldText = true
+        // Con paintFlags (no paint.isFakeBoldText) el texto se vuelve a armar: la negrita se fija al armarlo.
+        if (style and Typeface.BOLD != 0 && family == Family.CASUAL) view.paintFlags = view.paintFlags or android.graphics.Paint.FAKE_BOLD_TEXT_FLAG
     }
 
     private fun walk(view: View, face: Typeface, family: Family) {

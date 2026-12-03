@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menús: en relieve. -->
+<!-- Menús: sombra suave abajo, sin brillo. -->
 <drawable xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuGlow="false"
+    app:neuRoom="5dp"
+    app:neuDepth="1.5dp"
+    app:neuBlur="3.5dp"
     app:neuKind="raised"
     app:neuColor="@color/popup"
     app:neuRadius="20dp" />

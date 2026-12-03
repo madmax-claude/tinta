@@ -61,6 +61,9 @@ class NeuDrawable : Drawable() {
     private var corners = ALL_CORNERS
     private var flush = 0
     private var padding = -1
+
+    /** Si lo que sobresale tiene brillo arriba a la izquierda (no en las barras sobre la hoja). */
+    private var glow = true
     private var intrinsicW = -1
     private var intrinsicH = -1
 
@@ -103,6 +106,7 @@ class NeuDrawable : Drawable() {
             corners = a.getInt(R.styleable.NeuDrawable_neuCorners, ALL_CORNERS)
             flush = a.getInt(R.styleable.NeuDrawable_neuFlush, 0)
             padding = a.getDimensionPixelSize(R.styleable.NeuDrawable_neuPadding, -1)
+            glow = a.getBoolean(R.styleable.NeuDrawable_neuGlow, true)
             intrinsicW = a.getDimensionPixelSize(R.styleable.NeuDrawable_neuWidth, -1)
             intrinsicH = a.getDimensionPixelSize(R.styleable.NeuDrawable_neuHeight, -1)
         } finally {
@@ -242,13 +246,13 @@ class NeuDrawable : Drawable() {
             canvas.clipRect(b)
         }
         if (dst.width() >= 2 * k + 1 && dst.height() >= 2 * k + 1) {
-            val key = Key(look, fill, base, r.roundToInt(), reach, depth.roundToInt(), blur.roundToInt(), corners, 0, 0)
+            val key = Key(look, fill, base, r.roundToInt(), reach, depth.roundToInt(), blur.roundToInt(), corners, glow, 0, 0)
             val art = art(key, k)
             drawNine(canvas, art, k)
         } else {
             val w = dst.width().roundToInt()
             val h = dst.height().roundToInt()
-            val key = Key(look, fill, base, r.roundToInt(), reach, depth.roundToInt(), blur.roundToInt(), corners, w, h)
+            val key = Key(look, fill, base, r.roundToInt(), reach, depth.roundToInt(), blur.roundToInt(), corners, glow, w, h)
             val art = art(key, 0)
             canvas.drawBitmap(art, null, dst, paint)
         }
@@ -275,7 +279,7 @@ class NeuDrawable : Drawable() {
 
     private data class Key(
         val look: Look, val fill: Int, val base: Int, val radius: Int, val reach: Int,
-        val depth: Int, val blur: Int, val corners: Int, val w: Int, val h: Int,
+        val depth: Int, val blur: Int, val corners: Int, val glow: Boolean, val w: Int, val h: Int,
     )
 
     /** El dibujo para `key`, de la caché o armado ahora (en nueve partes si `k` > 0). */
@@ -298,8 +302,10 @@ class NeuDrawable : Drawable() {
                 p.color = key.fill
                 p.setShadowLayer(bl, d, d, dark)
                 c.drawPath(path, p)
-                p.setShadowLayer(bl, -d, -d, light)
-                c.drawPath(path, p)
+                if (key.glow) {
+                    p.setShadowLayer(bl, -d, -d, light)
+                    c.drawPath(path, p)
+                }
                 p.clearShadowLayer()
                 c.drawPath(path, p)
             }

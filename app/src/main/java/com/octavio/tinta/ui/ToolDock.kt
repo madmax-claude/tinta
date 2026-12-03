@@ -293,7 +293,7 @@ class ToolDock(context: Context) : FrameLayout(context) {
         // Esquinas redondeadas sólo del lado de adentro. La pestaña usa el mismo fondo que las hojas.
         val bg = if (right) R.drawable.bg_dock_right else R.drawable.bg_dock_left
         panel.background = context.getDrawable(bg)
-        tab.background = context.getDrawable(bg)
+        tab.background = context.getDrawable(if (right) R.drawable.bg_edge_right else R.drawable.bg_edge_left)
         // El dibujo de la pestaña sigue de 26 dp, pegado al borde; el resto es área táctil.
         val extra = (context.dp(48f) - context.dp(26f)).toInt().coerceAtLeast(0)
         val tint = tab.backgroundTintList

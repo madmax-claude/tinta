@@ -31,6 +31,7 @@
             <flag name="bottom" value="8" />
         </attr>
         <attr name="neuPadding" format="dimension" />
+        <attr name="neuGlow" format="boolean" />
         <attr name="neuWidth" format="dimension" />
         <attr name="neuHeight" format="dimension" />
     </declare-styleable>

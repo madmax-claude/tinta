@@ -5,6 +5,10 @@
     class="com.octavio.tinta.ui.NeuDrawable"
     app:neuCorners="topLeft|bottomLeft"
     app:neuFlush="right"
+    app:neuGlow="false"
+    app:neuRoom="5dp"
+    app:neuDepth="1.5dp"
+    app:neuBlur="3.5dp"
     app:neuKind="raised"
     app:neuColor="@color/toolbar"
     app:neuRadius="20dp" />
