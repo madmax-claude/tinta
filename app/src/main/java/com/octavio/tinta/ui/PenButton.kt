@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
+import androidx.core.graphics.withClip
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
 import com.octavio.tinta.model.Appearance
@@ -13,7 +14,7 @@ import com.octavio.tinta.model.Pen
 import com.octavio.tinta.model.Tool
 
 /**
- * Botón de un lápiz de la barra, dibujado como un lápiz parado en una cartuchera: cuerpo claro con
+ * Botón de un lápiz de la barra, dibujado como un lápiz entero, de costado a la barra: cuerpo claro con
  * volumen, una banda del color de la tinta y la punta de la herramienta (pluma fina, marcador
  * redondo o resaltador en bisel, éste con su transparencia). El elegido sube un poco. Si traza
  * rectas o a rayas, la raya va sobre el cuerpo con su patrón. En una barra vertical apunta hacia la
@@ -27,8 +28,15 @@ class PenButton(context: Context, private val dark: Boolean) : View(context) {
                 append(it.tool.label)
                 if (it.straight) append(", línea recta")
             } }
+            // El patrón de rayas se arma acá, no al dibujar. Con punta redonda, el trazo crece medio ancho a cada lado.
+            val sw = bar.strokeWidth
+            dashEffect = value?.dash?.lengths(sw)?.let { l ->
+                android.graphics.DashPathEffect(FloatArray(l.size) { i -> if (i % 2 == 0) (l[i] - sw).coerceAtLeast(0.01f) else l[i] + sw }, 0f)
+            }
             invalidate()
         }
+
+    private var dashEffect: android.graphics.PathEffect? = null
 
     /** Color de la raya de línea recta: el de los íconos de la barra (se mantiene por compatibilidad). */
     var indicator = context.getColor(R.color.ink)
@@ -89,9 +97,11 @@ class PenButton(context: Context, private val dark: Boolean) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val p = pen ?: return
+        canvas.withClip(0f, 0f, width.toFloat(), height.toFloat()) { drawPen(this, p) }
+    }
+
+    private fun drawPen(canvas: Canvas, p: Pen) {
         val d = resources.displayMetrics.density
-        val save = canvas.save()
-        canvas.clipRect(0, 0, width, height)
         // Se dibuja siempre apuntando hacia arriba en un espacio de w × h.
         val sideways = width > height
         val w: Float
@@ -123,7 +133,8 @@ class PenButton(context: Context, private val dark: Boolean) : View(context) {
         val top = tipY + nib
         val left = cx - bw / 2f
         val right = cx + bw / 2f
-        val bottom = h + 4f * d
+        // El lápiz entero dentro de la barra: termina antes del borde, con la punta de atrás redonda.
+        val bottom = h - 5f * d
 
         // Cuerpo: un cilindro claro (más oscuro hacia la derecha).
         fill.shader = body
@@ -144,11 +155,10 @@ class PenButton(context: Context, private val dark: Boolean) : View(context) {
                 fill.shader = null
                 canvas.drawPath(path, outline)
                 fill.color = solidInk
-                canvas.save()
-                canvas.clipRect(cx - bw, tipY - d, cx + bw, tipY + 4.5f * d)
-                canvas.drawPath(path, fill)
-                canvas.drawPath(path, outline)
-                canvas.restore()
+                canvas.withClip(cx - bw, tipY - d, cx + bw, tipY + 4.5f * d) {
+                    drawPath(path, fill)
+                    drawPath(path, outline)
+                }
             }
             Tool.MARKER -> {
                 // Punta redonda y gruesa, toda del color.
@@ -190,12 +200,9 @@ class PenButton(context: Context, private val dark: Boolean) : View(context) {
             val y = top + 13f * d
             val half = 4.5f * d
             val sw = bar.strokeWidth
-            bar.pathEffect = p.dash.lengths(sw)?.let { l ->
-                android.graphics.DashPathEffect(FloatArray(l.size) { i -> if (i % 2 == 0) (l[i] - sw).coerceAtLeast(0.01f) else l[i] + sw }, 0f)
-            }
+            bar.pathEffect = dashEffect
             canvas.drawLine(cx - half, y, cx + half, y, bar)
         }
-        canvas.restoreToCount(save)
     }
 
     companion object {

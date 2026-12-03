@@ -1,6 +1,7 @@
 package com.octavio.tinta.ui
 
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
@@ -47,11 +48,12 @@ object Fonts {
 
     /** Para cargar las letras incluidas en la app (se llama al abrir cualquier pantalla). */
     fun init(context: Context) {
-        app = context.applicationContext
+        res = context.applicationContext.resources
     }
 
+    /** Sólo los recursos de la app (no una pantalla): no retiene nada que se cierre. */
     @Volatile
-    private var app: Context? = null
+    private var res: Resources? = null
 
     /** Las incluidas en la app, ya cargadas (se usan también desde otros hilos, al exportar). */
     private val loaded = ConcurrentHashMap<Family, Typeface>()
@@ -60,8 +62,8 @@ object Fonts {
         val f = fromId(id)
         if (f.res == 0) return Typeface.create(f.family, Typeface.NORMAL)
         loaded[f]?.let { return it }
-        val ctx = app ?: return Typeface.create(f.family, Typeface.NORMAL)
-        val face = runCatching { ctx.resources.getFont(f.res) }.getOrNull() ?: Typeface.create(f.family, Typeface.NORMAL)
+        val r = res ?: return Typeface.create(f.family, Typeface.NORMAL)
+        val face = runCatching { r.getFont(f.res) }.getOrNull() ?: Typeface.create(f.family, Typeface.NORMAL)
         loaded[f] = face
         return face
     }
