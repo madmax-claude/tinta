@@ -21,6 +21,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -32,6 +33,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import com.octavio.tinta.canvas.Elements
 import com.octavio.tinta.canvas.NoteCanvasView
@@ -276,6 +278,8 @@ class EditorActivity :
         if (savedInstanceState == null) pendingSearch = intent.getStringExtra(EXTRA_SEARCH)?.takeIf { it.isNotBlank() }
         loadTitles()
         openTab(id)
+        // La nota que se acaba de abrir (al lado o sola) es la que se va a usar: las barras van ahí.
+        if (savedInstanceState == null) takeBars() else refreshBars()
     }
 
     override fun onResume() {
@@ -288,6 +292,7 @@ class EditorActivity :
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacks(closedCheck)
+        handler.removeCallbacks(barsCheck)
         meshes?.cancel()
         recorder.cancel()
         val n = note
@@ -302,7 +307,71 @@ class EditorActivity :
                 Tabs.moveAll(prefs, 1, 0)
                 Tabs.windows[0]?.tabsChanged()
             }
+            // Las barras quedan en la nota que sigue a la vista.
+            if (!isChangingConfigurations) {
+                if (Tabs.barsSlot == slot) Tabs.barsSlot = 1 - slot
+                Tabs.windows[1 - slot]?.refreshBars()
+            }
         }
+    }
+
+    // --- Una sola barra con dos notas a la vista ---
+
+    private val barsCheck = Runnable {
+        refreshBars()
+        otherShown()?.refreshBars()
+    }
+
+    /** La otra mitad, si está a la vista. */
+    private fun otherShown(): EditorActivity? = Tabs.windows[1 - slot]?.takeIf {
+        it !== this && !it.isFinishing && it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // Tocar una nota (con el lápiz o el dedo) la vuelve la que tiene las barras.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) takeBars()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** Esta nota pasa a tener las barras; la otra mitad las esconde. */
+    private fun takeBars() {
+        if (!::dock.isInitialized) return
+        if (Tabs.barsSlot == slot && dock.isVisible) return
+        Tabs.barsSlot = slot
+        otherShown()?.setBarsShown(false)
+        setBarsShown(true)
+    }
+
+    /** Muestra las barras si esta nota las tiene, o si está sola a la vista. */
+    fun refreshBars() {
+        if (!::dock.isInitialized || isFinishing) return
+        setBarsShown(otherShown() == null || Tabs.barsSlot == slot)
+    }
+
+    /**
+     * La barra de herramientas y la de lápices. Al volver a mostrarse toman la herramienta, el
+     * lápiz y los ajustes que se venían usando en la otra mitad (están en las preferencias).
+     */
+    fun setBarsShown(shown: Boolean) {
+        if (!::dock.isInitialized || dock.isVisible == shown && toolbar.isVisible == shown) return
+        dock.isVisible = shown
+        toolbar.isVisible = shown
+        if (shown) reloadTools()
+        keepToolbarClear()
+    }
+
+    private fun reloadTools() {
+        pens = prefs.pens
+        selected = prefs.selectedPen.coerceIn(0, pens.lastIndex)
+        // La captura es de cada nota: la otra mitad no la hereda.
+        mode = prefs.mode.takeIf { it != Mode.CAPTURE } ?: Mode.PEN
+        canvas.eraserRadius = prefs.eraserRadius
+        canvas.partialErase = prefs.eraserPartial
+        canvas.lassoFilter = prefs.lassoFilter
+        canvas.holdToErase = prefs.holdToErase
+        canvas.holdForShapes = prefs.holdForShapes
+        canvas.fingerUndo = prefs.fingerUndo
+        applyTool()
     }
 
     // --- Cerrar una mitad ---
@@ -316,10 +385,14 @@ class EditorActivity :
         super.onStart()
         childOpen = false
         handler.removeCallbacks(closedCheck)
+        // Después de onStart: recién ahí esta pantalla cuenta como a la vista para la otra mitad.
+        handler.post(barsCheck)
     }
 
     override fun onStop() {
         super.onStop()
+        // Si la otra mitad sigue a la vista y no tenía las barras, ahora las muestra ella.
+        otherShown()?.refreshBars()
         // Si al rato esta mitad sigue sin verse pero la otra sí, es que se cerró esta mitad
         // (arrastrando la división hasta el borde, o poniendo otra app en su lugar). Con el botón de
         // inicio se dejan de ver las dos y no pasa nada.
@@ -1301,7 +1374,7 @@ class EditorActivity :
     /** Barras de un costado: la de lápices, la lupa, el reloj y lo elegido no pueden taparlas. */
     private fun edgeObstacles(): List<RectF> {
         val rects = ArrayList<RectF>()
-        if (::dock.isInitialized) dock.occupied()?.let(rects::add)
+        if (::dock.isInitialized && dock.isVisible) dock.occupied()?.let(rects::add)
         if (::pageStrip.isInitialized && pageStrip.visibility == View.VISIBLE) pageStrip.occupied()?.let(rects::add)
         return rects
     }
@@ -2057,7 +2130,7 @@ class EditorActivity :
         onPick = { f -> useDesign(f) { apply(f) } },
         onAdd = {
             designTarget = { f -> useDesign(f) { apply(f) } }
-            pickDesign.launch(arrayOf("image/*", "application/pdf"))
+            launching { pickDesign.launch(arrayOf("image/*", "application/pdf")) }
         },
         onRemove = { f ->
             confirm("¿Sacar este diseño de «Mis diseños»? Las notas que ya lo usan lo conservan.", "Sacar") {
@@ -2240,7 +2313,7 @@ class EditorActivity :
 
         /**
          * Muestra la nota en la ventana `slot`: si esa mitad ya está a la vista, en una pestaña
-         * nueva; si no, la abre al lado, como otra ventana de Tinta.
+         * nueva; si no, la abre al lado, en la otra mitad de la app (ver [SideBySide]).
          */
         fun openBeside(activity: Activity, id: String, slot: Int = 1) {
             val window = Tabs.windows[slot]
@@ -2252,10 +2325,10 @@ class EditorActivity :
             }
             window?.finish()
             activity.startActivity(
-                Intent(activity, EditorActivity::class.java)
-                    .putExtra(EXTRA_ID, id)
-                    .putExtra(EXTRA_SLOT, slot)
-                    .addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
+                SideBySide.prepare(
+                    activity,
+                    Intent(activity, EditorActivity::class.java).putExtra(EXTRA_ID, id).putExtra(EXTRA_SLOT, slot),
+                ),
             )
         }
 

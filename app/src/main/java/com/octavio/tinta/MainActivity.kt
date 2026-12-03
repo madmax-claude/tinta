@@ -1078,7 +1078,8 @@ class MainActivity : TintaActivity() {
         val intent = Intent(this, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_ID, id)
         // Encontrada por lo escrito: la nota se abre mostrando dónde.
         if (snippets.containsKey(id)) intent.putExtra(EditorActivity.EXTRA_SEARCH, query)
-        startActivity(intent)
+        // Con la lista al lado de una nota, la nota tocada se abre en la mitad de la lista.
+        startActivity(intent, SideBySide.sameSide(this))
     }
 
     private fun newNote() {

@@ -15,6 +15,12 @@ object Tabs {
     /** Las pantallas de cada ventana que están vivas, para avisarles cuando cambian sus pestañas. */
     val windows = arrayOfNulls<EditorActivity>(2)
 
+    /**
+     * Con dos notas a la vista, la ventana que tiene la barra de herramientas y la de lápices: la
+     * última que se tocó. La otra sólo muestra su nota y su tira de hojas.
+     */
+    var barsSlot = 0
+
     /** Qué nota muestra cada ventana ahora. */
     private val active = arrayOfNulls<String>(2)
 
