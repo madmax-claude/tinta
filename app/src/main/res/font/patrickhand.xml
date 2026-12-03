@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patrick Hand (SIL Open Font License 1.1, licencia en assets/fuentes/patrickhand-OFL.txt): sólo trae normal. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:font="@font/patrickhand_regular"
+        android:fontStyle="normal"
+        android:fontWeight="400" />
+</font-family>

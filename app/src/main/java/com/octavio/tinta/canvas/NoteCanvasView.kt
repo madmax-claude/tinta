@@ -17,9 +17,12 @@ import android.view.FrameMetrics
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.Window
 import android.widget.FrameLayout
+import android.widget.OverScroller
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.authoring.InProgressStrokesFinishedListener
 import androidx.ink.authoring.InProgressStrokesView
@@ -346,6 +349,246 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     /** Capa transparente: sólo el círculo. Encima de la tinta y debajo del trazo en curso. */
     private val cursorLayer = CursorLayer(context)
 
+    // --- La vista sola: sigue deslizándose al soltar los dedos, y va animada a otro lugar ---
+
+    /** La velocidad de los dedos, para seguir deslizando al soltarlos. */
+    private val velocity: VelocityTracker = VelocityTracker.obtain()
+    private val scroller = OverScroller(context)
+    private val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
+    private var flinging = false
+    private var flingX = 0
+    private var flingY = 0
+
+    /** Cuándo hubo dos dedos o más por última vez: soltar justo después de un pellizco no desliza. */
+    private var multiAt = 0L
+
+    /** Un movimiento animado de la cámara: de (tx0, ty0, s0) a (tx1, ty1, s1). */
+    private class Glide(val tx0: Float, val ty0: Float, val s0: Float, val tx1: Float, val ty1: Float, val s1: Float, val t0: Long)
+
+    private var glide: Glide? = null
+    private val glidePose = FloatArray(3)
+    private val range = FloatArray(2)
+    private val ahead = FloatArray(2)
+    private val prefetchView = RectF()
+
+    /**
+     * Pide las imágenes (las páginas de un PDF, las fotos) que se van a ver con la cámara en
+     * (tx, ty, scale), para que ya estén leídas cuando la vista llegue ahí moviéndose sola.
+     */
+    private fun prefetchImages(tx: Float, ty: Float, scale: Float) {
+        if (images.isEmpty() || width == 0 || height == 0) return
+        prefetchView.set(-tx / scale, -ty / scale, (width - tx) / scale, (height - ty) / scale)
+        for (img in images) if (RectF.intersects(prefetchView, Elements.imageBounds(img))) ImageCache.prefetch(img.file)
+    }
+
+    /** La vista se mueve sola: no se graban baldosas, como con los dedos. */
+    private val cameraMoving get() = flinging || glide != null
+
+    private val flingTick: Runnable = Runnable {
+        if (!flinging) return@Runnable
+        val running = scroller.computeScrollOffset()
+        val x = scroller.currX
+        val y = scroller.currY
+        if (x != flingX || y != flingY) {
+            camera.pan((x - flingX).toFloat(), (y - flingY).toFloat())
+            flingX = x
+            flingY = y
+            cameraStepped()
+        }
+        if (running && !scroller.isFinished) {
+            CameraMotion.lookAhead((scroller.finalX - x).toFloat(), (scroller.finalY - y).toFloat(), scroller.currVelocity, LOOK_AHEAD_S, ahead)
+            prefetchImages(camera.tx + ahead[0], camera.ty + ahead[1], camera.scale)
+            postOnAnimation(flingTick)
+        } else {
+            flinging = false
+            cameraSettled()
+        }
+    }
+
+    private val glideTick: Runnable = Runnable {
+        val g = glide ?: return@Runnable
+        val t = ((System.nanoTime() - g.t0) / GLIDE_NS.toFloat()).coerceIn(0f, 1f)
+        CameraMotion.between(g.tx0, g.ty0, g.s0, g.tx1, g.ty1, g.s1, CameraMotion.easeOut(t), width.toFloat(), height.toFloat(), glidePose)
+        if (t >= 1f) camera.place(g.tx1, g.ty1, g.s1) else camera.place(glidePose[0], glidePose[1], glidePose[2])
+        cameraStepped()
+        if (t < 1f) {
+            postOnAnimation(glideTick)
+        } else {
+            glide = null
+            cameraSettled()
+        }
+    }
+
+    /** Un cuadro del movimiento: se repinta y las barras de lo elegido lo siguen. */
+    private fun cameraStepped() {
+        dry.invalidate()
+        listener?.onViewportChanged()
+        if (selection != null || captureRect != null) listener?.onSelectionChanged()
+    }
+
+    /** Terminó de moverse sola: ahora sí se graban las baldosas que faltan. */
+    private fun cameraSettled() {
+        dry.invalidate()
+        listener?.onViewportChanged()
+        listener?.onSelectionChanged()
+    }
+
+    /** Frena la vista si se estaba moviendo sola. Devuelve true si se movía. */
+    private fun stopCameraMotion(): Boolean {
+        val was = cameraMoving
+        if (flinging) {
+            scroller.forceFinished(true)
+            flinging = false
+            removeCallbacks(flingTick)
+        }
+        if (glide != null) {
+            glide = null
+            removeCallbacks(glideTick)
+        }
+        if (was) dry.invalidate()
+        return was
+    }
+
+    /**
+     * Mueve la cámara con `place` (que la deja donde tiene que quedar y avisa) y, con `animate`,
+     * la lleva hasta ahí en [GLIDE_NS] en vez de saltar.
+     */
+    private inline fun moveCamera(animate: Boolean, place: () -> Unit) {
+        stopCameraMotion()
+        cancelFlipAnim()
+        val tx0 = camera.tx
+        val ty0 = camera.ty
+        val s0 = camera.scale
+        place()
+        if (!animate || width == 0 || height == 0 || !isAttachedToWindow) return
+        val tx1 = camera.tx
+        val ty1 = camera.ty
+        val s1 = camera.scale
+        if (abs(tx1 - tx0) < 0.5f && abs(ty1 - ty0) < 0.5f && abs(s1 - s0) < s0 * 1e-3f) return
+        prefetchImages(tx1, ty1, s1)
+        camera.place(tx0, ty0, s0)
+        glide = Glide(tx0, ty0, s0, tx1, ty1, s1, System.nanoTime())
+        postOnAnimation(glideTick)
+    }
+
+    /**
+     * Al soltar el último dedo con velocidad, la hoja sigue deslizándose y frena sola, como una
+     * lista. Sólo en el sentido en que lo escrito (o las hojas) no entra en la pantalla, y hasta
+     * su borde: no se pierde en el vacío. Si ya estaba afuera, no la trae de vuelta.
+     */
+    private fun startFling(id: Int) {
+        velocity.computeCurrentVelocity(1000, maxFling)
+        var vx = velocity.getXVelocity(id)
+        var vy = velocity.getYVelocity(id)
+        if (vx.isNaN() || vy.isNaN() || hypot(vx, vy) < MIN_FLING_DP * density) return
+        val area = glideArea() ?: return
+        val s = camera.scale
+        val margin = if (pages.paged) PAGE_EDGE_DP * density else 0f
+        CameraMotion.glideRange(camera.tx, area.left * s, area.right * s, width.toFloat(), if (pages.paged) margin else width * 0.5f, range)
+        val minX = (range[0] - camera.tx).toInt()
+        val maxX = (range[1] - camera.tx).toInt()
+        CameraMotion.glideRange(camera.ty, area.top * s, area.bottom * s, height.toFloat(), if (pages.paged) margin else height * 0.5f, range)
+        val minY = (range[0] - camera.ty).toInt()
+        val maxY = (range[1] - camera.ty).toInt()
+        // Un deslizamiento casi derecho va derecho: un poco de costado no corre la hoja.
+        if (abs(vx) < abs(vy) * AXIS_LOCK) vx = 0f
+        if (abs(vy) < abs(vx) * AXIS_LOCK) vy = 0f
+        if ((minX == 0 && maxX == 0 || vx == 0f) && (minY == 0 && maxY == 0 || vy == 0f)) return
+        val over = (FLING_OVER_DP * density).toInt()
+        flingX = 0
+        flingY = 0
+        scroller.fling(0, 0, vx.toInt(), vy.toInt(), minX, maxX, minY, maxY, if (minX == maxX) 0 else over, if (minY == maxY) 0 else over)
+        // Lo de donde va a frenar se pide primero: es lo que se va a mirar.
+        prefetchImages(camera.tx + scroller.finalX, camera.ty + scroller.finalY, camera.scale)
+        flinging = true
+        postOnAnimation(flingTick)
+    }
+
+    /** Hasta dónde puede ir la vista sola, en el mundo: las hojas, o lo escrito en una nota infinita. */
+    private fun glideArea(): RectF? {
+        if (pages.paged) {
+            val last = (pageCount - 1).coerceAtLeast(0)
+            return RectF(pages.pageLeft(0), pages.pageTop(0), pages.pageLeft(last) + pages.width, pages.pageTop(last) + pages.height)
+        }
+        return contentBounds()
+    }
+
+    // --- Doble toque e imán del zoom ---
+
+    /** Cuándo se levantó el dedo del último toque suelto (en un lugar vacío) y dónde, para el doble toque. */
+    private var fingerTapAt = 0L
+    private var fingerTapX = 0f
+    private var fingerTapY = 0f
+
+    /**
+     * Un toque de un dedo en un lugar vacío. Si es el segundo de un doble toque, acerca alrededor
+     * del dedo o vuelve al ancho de la hoja (o a 100 % en una nota infinita).
+     */
+    private fun fingerTap(x: Float, y: Float, upAt: Long) {
+        val double = fingerTapAt != 0L && tapAt - fingerTapAt <= ViewConfiguration.getDoubleTapTimeout() &&
+            hypot(x - fingerTapX, y - fingerTapY) < DOUBLE_TAP_SLOP_DP * density
+        if (double) {
+            fingerTapAt = 0L
+            doubleTapZoom(x, y)
+        } else {
+            fingerTapAt = upAt
+            fingerTapX = x
+            fingerTapY = y
+        }
+    }
+
+    private fun doubleTapZoom(sx: Float, sy: Float) {
+        val home = if (pages.paged) pageWidthZoom() else 1f
+        if (home <= 0f) return
+        val near = (home * DOUBLE_TAP_NEAR).coerceAtMost(Camera.MAX_ZOOM)
+        val target = CameraMotion.doubleTapZoom(camera.zoom, home, near)
+        moveCamera(animate = true) {
+            val s0 = camera.scale
+            val s1 = target.coerceIn(Camera.MIN_ZOOM, Camera.MAX_ZOOM) * density
+            var tx = sx - (sx - camera.tx) * s1 / s0
+            val ty = sy - (sy - camera.ty) * s1 / s0
+            if (pages.paged && target == home) {
+                // Al ancho: la hoja centrada, y lo que estaba bajo el dedo sigue a la misma altura.
+                val k = pages.pageOf(camera.toWorldX(sx), camera.toWorldY(sy)).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+                tx = (width - pages.width * s1) / 2 - pages.pageLeft(k) * s1
+            }
+            camera.place(tx, ty, s1)
+            listener?.onViewportChanged()
+        }
+    }
+
+    /** Escala sin imán del pellizco en curso, y con cuántos dedos empezó (0: hay que empezar de nuevo). */
+    private var pinchRaw = 0f
+    private var pinchFingers = 0
+    private var pinchStop = -1
+    private val zoomStops = FloatArray(2)
+
+    /**
+     * El factor de zoom de este movimiento del pellizco, con imán: cerca de 100 % (tamaño real en la
+     * P12) o del ancho de la hoja, el zoom se queda ahí, con un toquecito al llegar.
+     */
+    private fun pinchFactor(factor: Float, n: Int): Float {
+        var count = 0
+        zoomStops[count++] = density
+        val pw = pageWidthZoom()
+        if (pw > 0f) zoomStops[count++] = pw * density
+        if (n != pinchFingers || pinchRaw <= 0f) {
+            pinchFingers = n
+            pinchRaw = camera.scale
+            pinchStop = CameraMotion.nearStop(pinchRaw, zoomStops, count, ZOOM_SNAP)
+        }
+        pinchRaw = (pinchRaw * factor).coerceIn(Camera.MIN_ZOOM * density, Camera.MAX_ZOOM * density)
+        val stop = CameraMotion.nearStop(pinchRaw, zoomStops, count, ZOOM_SNAP)
+        if (stop >= 0 && stop != pinchStop) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        pinchStop = stop
+        val target = if (stop >= 0) zoomStops[stop] else pinchRaw
+        return target / camera.scale
+    }
+
+    /** El zoom de la hoja al ancho de la ventana (el de [fitPage]), o 0 sin hojas. */
+    private fun pageWidthZoom(): Float =
+        if (pages.paged && width > 0) ((width - 2 * PAGE_FIT_PAD_DP * density) / (pages.width * density)).coerceIn(Camera.MIN_ZOOM, Camera.MAX_ZOOM) else 0f
+
     init {
         val fill = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         addView(dry, fill)
@@ -402,6 +645,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         removeCallbacks(eraserHold)
         removeCallbacks(lassoHold)
         removeCallbacks(fingerHold)
+        stopCameraMotion()
         runCatching { (context as? Activity)?.window?.removeOnFrameMetricsAvailableListener(frameMetrics) }
     }
 
@@ -411,6 +655,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
      * que se guardó entera a lo ancho pero ahora no entra, se ajusta al ancho.
      */
     fun restoreViewport(v: Viewport) {
+        stopCameraMotion()
         camera.show(v.x, v.y, v.zoom)
         if (width > 0) recenter(v) else post { recenter(v) }
     }
@@ -453,6 +698,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
      */
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        stopCameraMotion()
         if (zoomOn) post {
             layoutZoom()
             zoomChanged(follow = false)
@@ -538,25 +784,27 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
      * Encuadra todo lo escrito, sin acercar más de 2×; sin trazos, vuelve al origen. Con hojas,
      * ajusta al ancho de la hoja, y si ya estaba así, muestra la hoja entera.
      */
-    fun fitToContent() {
-        if (width == 0 || height == 0) return
-        if (pages.paged) {
-            fitPage()
-        } else {
-            val b = contentBounds()
-            if (b == null) {
-                camera.set(0f, 0f, 1f)
+    fun fitToContent(animate: Boolean = false) {
+        moveCamera(animate) {
+            if (width == 0 || height == 0) return
+            if (pages.paged) {
+                fitPage()
             } else {
-                val pad = 24 * density
-                val zoom = min((width - 2 * pad) / (b.width() * density), (height - 2 * pad) / (b.height() * density))
-                    .coerceIn(Camera.MIN_ZOOM, 2f)
-                val scale = zoom * density
-                camera.set((width - b.width() * scale) / 2 - b.left * scale, (height - b.height() * scale) / 2 - b.top * scale, zoom)
+                val b = contentBounds()
+                if (b == null) {
+                    camera.set(0f, 0f, 1f)
+                } else {
+                    val pad = 24 * density
+                    val zoom = min((width - 2 * pad) / (b.width() * density), (height - 2 * pad) / (b.height() * density))
+                        .coerceIn(Camera.MIN_ZOOM, 2f)
+                    val scale = zoom * density
+                    camera.set((width - b.width() * scale) / 2 - b.left * scale, (height - b.height() * scale) / 2 - b.top * scale, zoom)
+                }
             }
+            dry.invalidate()
+            listener?.onViewportChanged()
+            listener?.onSelectionChanged()
         }
-        dry.invalidate()
-        listener?.onViewportChanged()
-        listener?.onSelectionChanged()
     }
 
     private fun fitPage() {
@@ -660,6 +908,8 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
         // Mientras se corren las hojas no se escribe: lo escrito se perdería al terminar.
         if (shifting && e.actionMasked != MotionEvent.ACTION_CANCEL) return true
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) velocity.clear()
+        velocity.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> pointerDown(e, e.actionIndex)
             MotionEvent.ACTION_MOVE -> move(e)
@@ -828,6 +1078,8 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     private fun pointerDown(e: MotionEvent, i: Int) {
+        // Tocar frena la hoja que se deslizaba sola; ese toque no cuenta como un toque.
+        val caught = stopCameraMotion()
         if (framePointer != NONE) return
         val id = e.getPointerId(i)
         val byPen = isPen(e, i)
@@ -871,12 +1123,13 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
             // Con la punta apoyada escribe el lápiz y estos dedos no entran.
             if (penPointer == NONE && admitFinger(e, i)) {
                 fingers[id] = PointF(e.getX(i), e.getY(i))
+                pinchFingers = 0
                 // Un solo dedo que no se mueve es un toque (por ejemplo, para reproducir un audio).
                 removeCallbacks(fingerHold)
                 if (fingers.size == 1) {
                     // Un dedo corta el pase de hoja: si no, la animación y el arrastre pelean la cámara.
                     cancelFlipAnim()
-                    tapPointer = id
+                    tapPointer = if (caught) NONE else id
                     tapX = e.getX(i)
                     tapY = e.getY(i)
                     tapAt = e.eventTime
@@ -1037,26 +1290,40 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
         if (id != penPointer) {
             fingerAdmit.onUp(id)
+            var tapped = false
             if (id == tapPointer) {
                 removeCallbacks(fingerHold)
                 tapPointer = NONE
                 val still = hypot(e.getX(i) - tapX, e.getY(i) - tapY) < TAP_SLOP * density
                 if (still && e.eventTime - tapAt < TAP_MS) {
+                    tapped = true
                     val wx = camera.toWorldX(e.getX(i))
                     val wy = camera.toWorldY(e.getY(i))
                     val hit = if (placingText) null else textAt(wx, wy)
                     if (hit != null && hit === lastTextTap && e.eventTime - lastTextTapAt < DOUBLE_TAP_MS) {
                         lastTextTap = null
+                        fingerTapAt = 0L
                         listener?.onTextDoubleTap(hit)
                     } else {
                         if (hit != null) {
                             lastTextTap = hit
                             lastTextTapAt = e.eventTime
                         }
-                        mediaAt(wx, wy)?.let { listener?.onMediaTap(it) }
+                        val media = mediaAt(wx, wy)
+                        if (media != null) {
+                            fingerTapAt = 0L
+                            listener?.onMediaTap(media)
+                        } else if (hit == null) {
+                            fingerTap(e.getX(i), e.getY(i), e.eventTime)
+                        } else {
+                            fingerTapAt = 0L
+                        }
                     }
                 }
             }
+            val wasFinger = fingers.containsKey(id)
+            if (fingers.size >= 2) multiAt = e.eventTime
+            pinchFingers = 0
             val turning = flip != null && fingers.size >= 2
             fingers.remove(id)
             if (turning && fingers.size < 2) {
@@ -1066,6 +1333,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
             }
             val gesture = fingerUndoGesture.up(id, e.eventTime)
             if (fingers.isEmpty()) {
+                val pinned = suppressPan
                 suppressPan = false
                 dry.invalidate()
                 if (fingerUndo && gesture != null) {
@@ -1073,6 +1341,10 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                         FingerUndoGesture.Action.UNDO -> listener?.onFingerUndo()
                         FingerUndoGesture.Action.REDO -> listener?.onFingerRedo()
                     }
+                } else if (wasFinger && !tapped && !pinned && flip == null && flipAnim == null &&
+                    e.eventTime - multiAt > PINCH_GRACE_MS
+                ) {
+                    startFling(id)
                 }
             }
             return
@@ -1247,7 +1519,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                 removeCallbacks(fingerHold)
             }
         }
-        camera.panZoom(nx - ox, ny - oy, factor, nx, ny)
+        camera.panZoom(nx - ox, ny - oy, if (n >= 2) pinchFactor(factor, n) else factor, nx, ny)
         for ((id, p) in fingers) {
             val i = e.findPointerIndex(id)
             if (i >= 0) p.set(e.getX(i), e.getY(i))
@@ -2762,6 +3034,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         if (!pages.paged) return
         finishPending()
         val k = pageCount
+        stopCameraMotion()
         setPages(pages.copy(minPages = k + 1), pages)
         // Que se vea la hoja nueva, al mismo zoom.
         val pad = 12 * density
@@ -3040,16 +3313,17 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     /** Lleva la vista a la hoja `k`, con su borde de arriba (o de la izquierda) al borde, y el mismo zoom. */
-    fun scrollToPage(k: Int) {
+    fun scrollToPage(k: Int, animate: Boolean = false) {
         if (!pages.paged) return
-        cancelFlipAnim()
-        val i = k.coerceIn(0, pageCount - 1)
-        val pad = 8 * density
-        if (pages.horizontal) camera.set(-pages.pageLeft(i) * camera.scale + pad, camera.ty, camera.zoom)
-        else camera.set(camera.tx, -pages.pageTop(i) * camera.scale + pad, camera.zoom)
-        dry.invalidate()
-        listener?.onViewportChanged()
-        listener?.onSelectionChanged()
+        moveCamera(animate) {
+            val i = k.coerceIn(0, pageCount - 1)
+            val pad = 8 * density
+            if (pages.horizontal) camera.set(-pages.pageLeft(i) * camera.scale + pad, camera.ty, camera.zoom)
+            else camera.set(camera.tx, -pages.pageTop(i) * camera.scale + pad, camera.zoom)
+            dry.invalidate()
+            listener?.onViewportChanged()
+            listener?.onSelectionChanged()
+        }
     }
 
     /** Pasa un rectángulo del mundo a la pantalla del lienzo. */
@@ -3230,22 +3504,24 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
      * se ve entero y legible, la vista no se mueve.
      */
     private fun focusOn(r: RectF) {
-        if (width == 0 || height == 0) return
-        val m = FOCUS_MARGIN * density
-        val fit = min((width - 2 * m) / r.width().coerceAtLeast(1f), (height * 0.5f) / r.height().coerceAtLeast(1f)) / density
-        val readable = min(FOCUS_READABLE_DP / r.height().coerceAtLeast(1f), fit)
-        val visible = RectF(camera.toWorldX(m), camera.toWorldY(m), camera.toWorldX(width - m), camera.toWorldY(height * 0.6f))
-        if (visible.contains(r) && camera.zoom >= readable * 0.99f) return
-        var zoom = camera.zoom.coerceAtLeast(readable)
-        if (zoom > fit) zoom = fit
-        camera.set(0f, 0f, zoom)
-        val s = camera.scale
-        // Si el renglón es más ancho que la pantalla, se ve su comienzo.
-        val x = if (r.width() * s > width - 2 * m) m - r.left * s else width / 2f - r.centerX() * s
-        camera.set(x, height * 0.35f - r.centerY() * s, zoom)
-        dry.invalidate()
-        listener?.onViewportChanged()
-        listener?.onSelectionChanged()
+        moveCamera(animate = true) {
+            if (width == 0 || height == 0) return
+            val m = FOCUS_MARGIN * density
+            val fit = min((width - 2 * m) / r.width().coerceAtLeast(1f), (height * 0.5f) / r.height().coerceAtLeast(1f)) / density
+            val readable = min(FOCUS_READABLE_DP / r.height().coerceAtLeast(1f), fit)
+            val visible = RectF(camera.toWorldX(m), camera.toWorldY(m), camera.toWorldX(width - m), camera.toWorldY(height * 0.6f))
+            if (visible.contains(r) && camera.zoom >= readable * 0.99f) return
+            var zoom = camera.zoom.coerceAtLeast(readable)
+            if (zoom > fit) zoom = fit
+            camera.set(0f, 0f, zoom)
+            val s = camera.scale
+            // Si el renglón es más ancho que la pantalla, se ve su comienzo.
+            val x = if (r.width() * s > width - 2 * m) m - r.left * s else width / 2f - r.centerX() * s
+            camera.set(x, height * 0.35f - r.centerY() * s, zoom)
+            dry.invalidate()
+            listener?.onViewportChanged()
+            listener?.onSelectionChanged()
+        }
     }
 
     /** Cambia las hojas y avisa; con `undoFrom`, como un paso de deshacer que vuelve a esas. */
@@ -3626,7 +3902,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
 
         /** Dedos, pase de hoja o la animación: se estira lo pintado y no se graba. */
-        private fun pageMoving() = fingers.isNotEmpty() || flipAnim != null || flip?.decided == true
+        private fun pageMoving() = fingers.isNotEmpty() || flipAnim != null || flip?.decided == true || cameraMoving
 
         /** Grabar baldosas o tandas le sacaría el cuadro al trazo o al gesto. Borrar sí graba. */
         private fun bakeFrozen() = penStroke != null || (pageMoving() && !erasing)
@@ -3742,6 +4018,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                 // que son las que tardan más de un cuadro; aunque esté vieja (después de escribir),
                 // sirve igual hasta que llegan las baldosas.
                 if (tiles.needsBackdrop(view)) {
+                    drawImagesUnder(canvas)
                     val crowded = chunks.count(view.left, view.top, view.right, view.bottom) > CROWDED
                     if (crowded && !overview.hasImage && !overview.isCurrent(version)) {
                         overview.request(strokes.toList(), version, dark, vistaModified, vistaCount)
@@ -3838,6 +4115,21 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
 
         /** Imágenes y gráficos, sin baldosas: mientras la nota se muestra con la foto guardada. */
+        /**
+         * Las imágenes a la vista (las hojas de un PDF importado, las fotos), debajo de las
+         * baldosas: mientras la hoja se mueve no se graban baldosas nuevas, y sin esto las
+         * páginas aparecían recién al frenar. Dibujar una imagen ya decodificada es una textura
+         * en la GPU; donde la baldosa ya está, la tapa con lo mismo.
+         */
+        private fun drawImagesUnder(canvas: Canvas) {
+            for (img in images) {
+                val bounds = Elements.imageBounds(img)
+                if (!RectF.intersects(view, bounds)) continue
+                val bitmap = ImageCache.get(img.file) { damage(bounds) } ?: continue
+                Elements.drawImage(canvas, img, bitmap)
+            }
+        }
+
         private fun drawLoose(canvas: Canvas) {
             val l = view.left - view.width()
             val t = view.top - view.height()
@@ -4379,6 +4671,39 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         const val FLIP_COMMIT_DP = 72f
         const val FLIP_FOLLOW = 0.42f
         const val FLIP_NS = 170_000_000L
+
+        /** Lo que tarda la vista en ir sola a otro lugar (una hoja, lo encontrado, ajustar, doble toque). */
+        const val GLIDE_NS = 300_000_000L
+
+        /** Velocidad mínima (dp/s) al soltar para que la hoja siga deslizándose: más lento, se queda. */
+        const val MIN_FLING_DP = 350f
+
+        /** Con hojas, cuánto puede pasar el borde de la primera o la última al deslizar. */
+        const val PAGE_EDGE_DP = 16f
+
+        /** Mientras la vista se desliza sola, se piden las imágenes que van a aparecer en este tiempo (s). */
+        const val LOOK_AHEAD_S = 0.3f
+
+        /** Rebote al llegar al borde deslizando. */
+        const val FLING_OVER_DP = 40f
+
+        /** Si un eje va a menos de esta parte del otro, el deslizamiento va derecho por el otro. */
+        const val AXIS_LOCK = 0.35f
+
+        /** Soltar el último dedo antes de esto después de un pellizco no desliza. */
+        const val PINCH_GRACE_MS = 150L
+
+        /** Margen de la hoja al ancho de la ventana, a cada lado. */
+        const val PAGE_FIT_PAD_DP = 12f
+
+        /** Cuánto se puede alejar el segundo toque del primero en un doble toque. */
+        const val DOUBLE_TAP_SLOP_DP = 40f
+
+        /** El doble toque acerca a este múltiplo del ancho de la hoja (o de 100 %). */
+        const val DOUBLE_TAP_NEAR = 2f
+
+        /** Imán del zoom al pellizcar: a menos de esta proporción de 100 % o del ancho de hoja, se queda ahí. */
+        const val ZOOM_SNAP = 0.03f
 
         /** Los trazos frescos pasan a las baldosas cuando el lápiz descansa este tiempo... */
         const val MERGE_DELAY_MS = 700L

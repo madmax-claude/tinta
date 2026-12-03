@@ -44,7 +44,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         field.setTextColor(context.getColor(R.color.ink))
         field.setHintTextColor(context.getColor(R.color.muted))
         field.hint = "Escribí acá"
-        field.background = context.getDrawable(R.drawable.bg_toolbar)
+        field.background = context.getDrawable(R.drawable.bg_field)
         val pad = context.dp(8f).toInt()
         field.setPadding(pad, pad, pad, pad)
         field.setOnClickListener { } // el toque en el campo no cierra

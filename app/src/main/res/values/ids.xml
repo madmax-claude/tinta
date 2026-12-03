@@ -3,4 +3,6 @@
     <!-- Tags de FolderDrag: a qué carpeta lleva una vista al soltar algo encima. -->
     <item name="drag_target" type="id" />
     <item name="drag_area" type="id" />
+    <!-- La vista se está yendo (View.hideSoftly). -->
+    <item name="hiding" type="id" />
 </resources>

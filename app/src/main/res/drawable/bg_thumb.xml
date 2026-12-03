@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Miniatura de la tarjeta: esquinas de arriba redondeadas (se recorta con clipToOutline). -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuCorners="topLeft|topRight"
+    app:neuKind="fill"
+    app:neuColor="@color/paper"
+    app:neuRadius="12dp" />

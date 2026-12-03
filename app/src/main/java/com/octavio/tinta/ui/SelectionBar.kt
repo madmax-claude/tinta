@@ -10,6 +10,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
+import com.octavio.tinta.hideSoftly
+import com.octavio.tinta.showSoftly
 import com.octavio.tinta.tip
 
 /** Acciones sobre lo elegido con el lazo; flota arriba (o abajo) de lo elegido. */
@@ -90,7 +92,7 @@ class SelectionBar(context: Context) : LinearLayout(context) {
         lastColor = canColor
         lastEdit = editAs
         if (target == null) {
-            visibility = GONE
+            hideSoftly()
             return
         }
         color.visibility = if (canColor) VISIBLE else GONE
@@ -100,7 +102,7 @@ class SelectionBar(context: Context) : LinearLayout(context) {
             edit.contentDescription = it.label
             edit.tip(it.label)
         }
-        visibility = VISIBLE
+        showSoftly()
         val parent = parent as? ViewGroup ?: return
         if (width == 0) {
             // Todavía no se midió: se ubica cuando termine.

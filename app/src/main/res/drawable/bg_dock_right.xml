@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="@color/toolbar" />
-    <stroke android:width="1dp" android:color="@color/card_stroke" />
-    <corners android:topLeftRadius="14dp" android:bottomLeftRadius="14dp" android:topRightRadius="0dp" android:bottomRightRadius="0dp" />
-</shape>
+<!-- Barra lateral pegada al borde derecho. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuCorners="topLeft|bottomLeft"
+    app:neuFlush="right"
+    app:neuGlow="false"
+    app:neuRoom="5dp"
+    app:neuDepth="1.5dp"
+    app:neuBlur="3.5dp"
+    app:neuKind="raised"
+    app:neuColor="@color/toolbar"
+    app:neuRadius="20dp" />

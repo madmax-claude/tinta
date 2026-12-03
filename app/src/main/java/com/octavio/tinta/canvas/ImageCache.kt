@@ -58,6 +58,19 @@ object ImageCache {
         return null
     }
 
+    /**
+     * Pide la imagen antes de que se vea (la vista va hacia ella), sin aviso: cuando aparezca,
+     * el que la dibuje la encuentra lista. Si ya está o ya se está leyendo, no hace nada más
+     * que marcarla como usada; así se puede llamar en cada cuadro.
+     */
+    fun prefetch(file: File) {
+        entries[file]?.let {
+            it.used = SystemClock.uptimeMillis()
+            return
+        }
+        if (file !in waiting) get(file) {}
+    }
+
     /** Marca que la imagen se sigue mirando, aunque no haga falta volver a dibujarla. */
     fun touch(file: File) {
         entries[file]?.used = SystemClock.uptimeMillis()

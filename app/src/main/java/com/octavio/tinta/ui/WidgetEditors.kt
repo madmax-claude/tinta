@@ -398,7 +398,7 @@ class WidgetPreview(context: Context, private val dark: Boolean) : View(context)
     private var lastY = 0f
 
     init {
-        background = context.getDrawable(R.drawable.bg_card)
+        background = context.getDrawable(R.drawable.bg_field)
     }
 
     override fun onDraw(canvas: Canvas) {
