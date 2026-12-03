@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.util.Log
 import androidx.window.WindowSdkExtensions
 import androidx.window.embedding.ActivityEmbeddingController
-import androidx.window.embedding.DividerAttributes
 import androidx.window.embedding.EmbeddingAspectRatio
 import androidx.window.embedding.RuleController
 import androidx.window.embedding.SplitAttributes
@@ -24,6 +23,7 @@ import androidx.window.embedding.setLaunchingActivityStack
  * Dos notas una al lado de la otra dentro de la misma ventana de Tinta (activity embedding): la
  * nota que se abre «al lado» ocupa la otra mitad de la app, sin abrir otra ventana del sistema ni
  * otra Tinta en Recientes. En una tablet apaisada van de costado; parada, una arriba de la otra.
+ * Las dos mitades son iguales y van pegadas (sin división que se arrastre).
  * Donde el sistema no lo permite, se abre como antes, en la pantalla dividida de Android.
  */
 object SideBySide {
@@ -100,21 +100,11 @@ object SideBySide {
         }
     }
 
-    /** Mitades iguales; la división se puede arrastrar donde el sistema lo permite. */
-    @SuppressLint("RequiresWindowSdk") // ver sameSide
-    private fun attributes(direction: SplitAttributes.LayoutDirection): SplitAttributes {
-        val builder = SplitAttributes.Builder()
-            .setSplitType(SplitAttributes.SplitType.SPLIT_TYPE_EQUAL)
-            .setLayoutDirection(direction)
-        if (WindowSdkExtensions.getInstance().extensionVersion >= 6) {
-            val divider = DividerAttributes.DraggableDividerAttributes.Builder().setColor(DIVIDER_COLOR)
-            // Llevarla hasta el borde deja una sola nota (la otra se suma a sus pestañas).
-            if (WindowSdkExtensions.getInstance().extensionVersion >= 7) divider.setDraggingToFullscreenAllowed(true)
-            builder.setDividerAttributes(divider.build())
-        }
-        return builder.build()
-    }
+    /** Mitades iguales y pegadas, sin franja de división en el medio. */
+    private fun attributes(direction: SplitAttributes.LayoutDirection): SplitAttributes = SplitAttributes.Builder()
+        .setSplitType(SplitAttributes.SplitType.SPLIT_TYPE_EQUAL)
+        .setLayoutDirection(direction)
+        .build()
 
     private const val TAG = "Tinta"
-    private const val DIVIDER_COLOR = 0xFF8C96A6.toInt()
 }

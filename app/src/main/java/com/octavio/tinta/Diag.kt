@@ -7,9 +7,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Registro corto en `files/diag.txt` de lo que manda el lápiz (botones, teclas), para poder ver
- * después de una prueba qué informa cada tablet. El de Android se pierde enseguida entre mensajes
- * del sistema. Se recorta solo a unos 64 KB.
+ * Registro corto en `files/diag.txt` de lo que manda el lápiz (botones, teclas) y de los cuadros
+ * lentos del editor, para poder ver después de una prueba qué pasó en cada tablet. El de Android se
+ * pierde enseguida entre mensajes del sistema. Queda sólo en la tablet y se recorta solo a unos 64 KB.
  */
 object Diag {
     private var file: File? = null

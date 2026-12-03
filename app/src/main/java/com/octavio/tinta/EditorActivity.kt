@@ -13,16 +13,20 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.RectF
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.view.FrameMetrics
 import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.PopupMenu
@@ -35,6 +39,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
+import androidx.window.layout.WindowMetricsCalculator
 import com.octavio.tinta.canvas.Elements
 import com.octavio.tinta.canvas.NoteCanvasView
 import com.octavio.tinta.canvas.NoteCanvasView.Mode
@@ -278,8 +283,10 @@ class EditorActivity :
         if (savedInstanceState == null) pendingSearch = intent.getStringExtra(EXTRA_SEARCH)?.takeIf { it.isNotBlank() }
         loadTitles()
         openTab(id)
-        // La nota que se acaba de abrir (al lado o sola) es la que se va a usar: las barras van ahí.
-        if (savedInstanceState == null) takeBars() else refreshBars()
+        // La nota que se acaba de abrir (al lado o sola) es la que se va a usar.
+        if (savedInstanceState == null) Tabs.activeSlot = slot
+        refreshBars()
+        window.addOnFrameMetricsAvailableListener(slowFrames, frameHandler)
     }
 
     override fun onResume() {
@@ -293,6 +300,7 @@ class EditorActivity :
         super.onDestroy()
         handler.removeCallbacks(closedCheck)
         handler.removeCallbacks(barsCheck)
+        runCatching { window.removeOnFrameMetricsAvailableListener(slowFrames) }
         meshes?.cancel()
         recorder.cancel()
         val n = note
@@ -307,15 +315,20 @@ class EditorActivity :
                 Tabs.moveAll(prefs, 1, 0)
                 Tabs.windows[0]?.tabsChanged()
             }
-            // Las barras quedan en la nota que sigue a la vista.
+            // La nota que sigue a la vista se queda con las barras y es la que se usa.
             if (!isChangingConfigurations) {
-                if (Tabs.barsSlot == slot) Tabs.barsSlot = 1 - slot
+                if (Tabs.activeSlot == slot) Tabs.activeSlot = 1 - slot
                 Tabs.windows[1 - slot]?.refreshBars()
             }
         }
     }
 
     // --- Una sola barra con dos notas a la vista ---
+    //
+    // Con dos notas a la vista, la barra lateral y la de lápices quedan fijas en una sola mitad: la
+    // del lado donde está la barra lateral (una arriba de la otra, la mitad donde estaba la de
+    // lápices). Las herramientas son las mismas en las dos notas; lo que es de una nota (deshacer,
+    // hojas, foto, lupa, gráficos...) va a la última que se tocó.
 
     private val barsCheck = Runnable {
         refreshBars()
@@ -327,51 +340,129 @@ class EditorActivity :
         it !== this && !it.isFinishing && it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }
 
+    /** Si esta mitad lleva las barras: sola, o la del lado elegido. */
+    private fun holdsBars(): Boolean {
+        val other = otherShown() ?: return true
+        val metrics = WindowMetricsCalculator.getOrCreate()
+        val mine = metrics.computeCurrentWindowMetrics(this).bounds
+        val theirs = metrics.computeCurrentWindowMetrics(other).bounds
+        return when {
+            mine.left != theirs.left -> (mine.left > theirs.left) == prefs.dockRight
+            mine.top != theirs.top -> (mine.top > theirs.top) == (prefs.toolbarY >= 0.5f)
+            else -> slot == 0
+        }
+    }
+
+    /** La mitad que muestra las barras (esta, si está sola). */
+    private fun barsWindow(): EditorActivity =
+        if (dock.isVisible) this else otherShown()?.takeIf { it.dock.isVisible } ?: this
+
+    /** Si esta es la nota que se está usando (o está sola). */
+    private fun isActive() = Tabs.activeSlot == slot || otherShown() == null
+
+    /** La nota que se está usando: la última que se tocó. */
+    private fun target(): EditorActivity = if (isActive()) this else otherShown() ?: this
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        // Tocar una nota (con el lápiz o el dedo) la vuelve la que tiene las barras.
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) takeBars()
+        // Tocar una nota (fuera de las barras) la vuelve la que se usa. No cambia nada en pantalla
+        // salvo deshacer y la lupa de las barras.
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && !onBars(ev)) becomeActive()
         return super.dispatchTouchEvent(ev)
     }
 
-    /** Esta nota pasa a tener las barras; la otra mitad las esconde. */
-    private fun takeBars() {
-        if (!::dock.isInitialized) return
-        if (Tabs.barsSlot == slot && dock.isVisible) return
-        Tabs.barsSlot = slot
-        otherShown()?.setBarsShown(false)
-        setBarsShown(true)
+    private val location = IntArray(2)
+
+    /** Si el toque cae en la barra lateral o en la de lápices. */
+    private fun onBars(ev: MotionEvent): Boolean {
+        if (!::dock.isInitialized || !dock.isVisible) return false
+        val box = dock.parent as? View ?: return false
+        box.getLocationInWindow(location)
+        val x = ev.x - location[0]
+        val y = ev.y - location[1]
+        if (dock.occupied()?.contains(x, y) == true) return true
+        return x >= toolbar.x && x < toolbar.x + toolbar.width && y >= toolbar.y && y < toolbar.y + toolbar.height
     }
 
-    /** Muestra las barras si esta nota las tiene, o si está sola a la vista. */
+    private fun becomeActive() {
+        if (Tabs.activeSlot == slot || !::dock.isInitialized) return
+        Tabs.activeSlot = slot
+        if (otherShown() != null) Diag.log("nota en uso: ventana $slot")
+        showActiveState()
+    }
+
+    /** Lo que muestran las barras de la nota que se usa: si se puede deshacer, y la lupa. */
+    private fun showActiveState() {
+        if (!::dock.isInitialized) return
+        updateUndo()
+        if (isActive()) barsWindow().dock.setLabel(ToolDock.Tool.ZOOM, null, highlighted = canvas.zoomOn)
+    }
+
+    /** Muestra las barras si esta mitad las lleva. */
     fun refreshBars() {
         if (!::dock.isInitialized || isFinishing) return
-        setBarsShown(otherShown() == null || Tabs.barsSlot == slot)
+        splitShown = otherShown() != null
+        setBarsShown(holdsBars())
+        // Deshacer y la lupa, de la nota que se usa (pudo cerrarse la otra mitad).
+        if (dock.isVisible) target().showActiveState()
     }
 
-    /**
-     * La barra de herramientas y la de lápices. Al volver a mostrarse toman la herramienta, el
-     * lápiz y los ajustes que se venían usando en la otra mitad (están en las preferencias).
-     */
-    fun setBarsShown(shown: Boolean) {
-        if (!::dock.isInitialized || dock.isVisible == shown && toolbar.isVisible == shown) return
+    private fun setBarsShown(shown: Boolean) {
+        if (dock.isVisible == shown && toolbar.isVisible == shown) return
+        if (splitShown) Diag.log("barras ${if (shown) "en" else "fuera de"} la ventana $slot")
         dock.isVisible = shown
         toolbar.isVisible = shown
-        if (shown) reloadTools()
+        timer.isVisible = shown && prefs.timerVisible
+        if (shown) {
+            // Como estaban en la otra mitad: de qué lado, plegada, el orden, dónde iba la de lápices.
+            dock.setOrder(prefs.dockOrder)
+            dock.setState(prefs.dockRight, prefs.dockCollapsed)
+            dock.setBias(prefs.dockBias)
+            toolbar.vertical = prefs.toolbarVertical
+            toolbar.placeAt(prefs.toolbarX, prefs.toolbarY)
+        }
         keepToolbarClear()
     }
 
-    private fun reloadTools() {
-        pens = prefs.pens
-        selected = prefs.selectedPen.coerceIn(0, pens.lastIndex)
-        // La captura es de cada nota: la otra mitad no la hereda.
-        mode = prefs.mode.takeIf { it != Mode.CAPTURE } ?: Mode.PEN
-        canvas.eraserRadius = prefs.eraserRadius
-        canvas.partialErase = prefs.eraserPartial
-        canvas.lassoFilter = prefs.lassoFilter
-        canvas.holdToErase = prefs.holdToErase
-        canvas.holdForShapes = prefs.holdForShapes
-        canvas.fingerUndo = prefs.fingerUndo
-        applyTool()
+    /** Las herramientas son las mismas en las dos notas: toma las que se eligieron en la otra. */
+    private fun followTools(from: EditorActivity) {
+        pens = from.pens
+        selected = from.selected
+        mode = from.mode
+        previousMode = from.previousMode
+        if (textTool != from.textTool) {
+            textTool = from.textTool
+            canvas.placingText = textTool
+        }
+        canvas.eraserRadius = from.canvas.eraserRadius
+        canvas.partialErase = from.canvas.partialErase
+        canvas.lassoFilter = from.canvas.lassoFilter
+        applyTool(push = false)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Girar la tablet o dividir la ventana cambia qué mitad está de qué lado.
+        handler.post(barsCheck)
+    }
+
+    // --- Cuadros lentos ---
+
+    /** Si hay dos notas a la vista (para el registro, que corre en otro hilo). */
+    @Volatile private var splitShown = false
+
+    /** Anota en diag.txt cada cuadro de esta ventana que tarda más de [SLOW_FRAME_MS], con sus partes. */
+    private val slowFrames = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        fun ms(id: Int) = metrics.getMetric(id) / 1_000_000
+        val total = ms(FrameMetrics.TOTAL_DURATION)
+        if (total < SLOW_FRAME_MS) return@OnFrameMetricsAvailableListener
+        val gpu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ms(FrameMetrics.GPU_DURATION) else -1
+        Diag.log(
+            "cuadro lento $total ms (ventana $slot, ${if (splitShown) "dos notas" else "sola"}): " +
+                "espera ${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)}, entrada ${ms(FrameMetrics.INPUT_HANDLING_DURATION)}, " +
+                "animación ${ms(FrameMetrics.ANIMATION_DURATION)}, medir ${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)}, " +
+                "dibujar ${ms(FrameMetrics.DRAW_DURATION)}, sincronizar ${ms(FrameMetrics.SYNC_DURATION)}, " +
+                "mandar ${ms(FrameMetrics.COMMAND_ISSUE_DURATION)}, intercambiar ${ms(FrameMetrics.SWAP_BUFFERS_DURATION)}, gpu $gpu",
+        )
     }
 
     // --- Cerrar una mitad ---
@@ -937,7 +1028,7 @@ class EditorActivity :
             applyTool()
         }
         canvas.setZoom(on)
-        dock.setLabel(ToolDock.Tool.ZOOM, null, highlighted = on)
+        if (isActive()) barsWindow().dock.setLabel(ToolDock.Tool.ZOOM, null, highlighted = on)
     }
 
     override fun onZoomChanged() {
@@ -1050,8 +1141,10 @@ class EditorActivity :
     }
 
     private fun updateUndo() {
+        if (!::dock.isInitialized || !isActive()) return
         val h = history
-        toolbar.setUndoState(h?.canUndo == true, h?.canRedo == true)
+        // Las barras pueden estar en la otra mitad: muestran lo de la nota que se usa.
+        barsWindow().toolbar.setUndoState(h?.canUndo == true, h?.canRedo == true)
     }
 
     // --- Barras ---
@@ -1125,7 +1218,9 @@ class EditorActivity :
             val show = timer.visibility != View.VISIBLE && (TimerState.running || TimerState.finished)
             dock.setLabel(ToolDock.Tool.TIMER, if (show) text else null, highlighted = show)
         }
-        timer.onFinished = {
+        timer.onFinished = finished@{
+            // Con dos notas a la vista, avisa sólo la mitad que tiene las barras (y el reloj).
+            if (!dock.isVisible) return@finished
             showTimer(true)
             toast(getString(R.string.timer_done))
         }
@@ -1166,7 +1261,7 @@ class EditorActivity :
         applyTool()
     }
 
-    private fun applyTool() {
+    private fun applyTool(push: Boolean = true) {
         canvas.pen = pens[selected]
         canvas.mode = mode
         toolbar.setPens(pens, selected, mode)
@@ -1177,6 +1272,8 @@ class EditorActivity :
         })
         prefs.selectedPen = selected
         prefs.mode = mode
+        // La otra nota a la vista usa las mismas herramientas.
+        if (push) otherShown()?.followTools(this)
     }
 
     override fun onPenClick(index: Int, button: View) {
@@ -1306,12 +1403,14 @@ class EditorActivity :
                 onRadius = {
                     canvas.eraserRadius = it
                     prefs.eraserRadius = it
+                    otherShown()?.followTools(this)
                 },
                 onPartial = {
                     canvas.partialErase = it
                     prefs.eraserPartial = it
+                    otherShown()?.followTools(this)
                 },
-                onClearAll = { confirm(getString(R.string.clear_all), getString(R.string.delete)) { clearAll() } },
+                onClearAll = { confirm(getString(R.string.clear_all), getString(R.string.delete)) { target().clearAll() } },
             )
             return
         }
@@ -1327,8 +1426,9 @@ class EditorActivity :
                 onFilter = {
                     canvas.lassoFilter = it
                     prefs.lassoFilter = it
+                    otherShown()?.followTools(this)
                 },
-                onPaste = { Clipboard.clip?.let(::paste) },
+                onPaste = { Clipboard.clip?.let(target()::paste) },
             )
             return
         }
@@ -1392,6 +1492,9 @@ class EditorActivity :
     private fun leaveTextTool() {
         textTool = false
         if (::canvas.isInitialized) canvas.placingText = false
+        if (::dock.isInitialized) dock.setActive(if (mode == Mode.LASER) ToolDock.Tool.LASER else null)
+        // El texto es una herramienta más: se apaga también en la otra nota.
+        otherShown()?.takeIf { it.textTool }?.leaveTextTool()
     }
 
     // --- Captura ---
@@ -1402,7 +1505,7 @@ class EditorActivity :
             // Segundo toque: capturar todo lo que se ve, sin marcar.
             PopupMenu(this, button).apply {
                 menu.add(getString(R.string.capture_visible)).setOnMenuItemClickListener {
-                    canvas.captureVisible()
+                    target().canvas.captureVisible()
                     true
                 }
                 show()
@@ -1583,11 +1686,11 @@ class EditorActivity :
     }
 
     override fun onUndo() {
-        undoRedo { it.undo() }
+        target().undoRedo { it.undo() }
     }
 
     override fun onRedo() {
-        undoRedo { it.redo() }
+        target().undoRedo { it.redo() }
     }
 
     override fun onFingerUndo() = onUndo()
@@ -1615,6 +1718,12 @@ class EditorActivity :
     // --- Barra lateral ---
 
     override fun onDockTool(tool: ToolDock.Tool, button: View) {
+        // Lo que es de una nota va a la que se está usando; el texto, el láser y el reloj son de las dos.
+        val target = target()
+        if (target !== this && tool !in SHARED_DOCK_TOOLS) {
+            target.onDockTool(tool, button)
+            return
+        }
         if (note == null) return
         if (tool != ToolDock.Tool.TEXT) leaveTextTool()
         when (tool) {
@@ -1631,6 +1740,7 @@ class EditorActivity :
                 textTool = true
                 canvas.placingText = true
                 dock.setActive(ToolDock.Tool.TEXT)
+                otherShown()?.followTools(this)
                 hint("Dibujá el recuadro y escribí adentro")
             }
             ToolDock.Tool.GRAPH2D -> {
@@ -1710,6 +1820,8 @@ class EditorActivity :
         // tira (y la tira después toma el lado en updatePageStrip).
         if (::pageStrip.isInitialized) pageStrip.setSide(left = right)
         keepToolbarClear()
+        // Con dos notas a la vista, las barras van a la mitad de ese lado.
+        handler.post(barsCheck)
     }
 
     override fun onDockBias(bias: Float) {
@@ -2290,6 +2402,15 @@ class EditorActivity :
         /** Al abrir desde la búsqueda de la lista: lo buscado, para mostrarlo en la nota. */
         const val EXTRA_SEARCH = "buscar"
         private const val AUTOSAVE_MS = 1500L
+
+        /** Un cuadro más lento que esto se anota en diag.txt (ver `slowFrames`). */
+        private const val SLOW_FRAME_MS = 100L
+
+        /** Herramientas de la barra lateral que valen para las dos notas a la vista. */
+        private val SHARED_DOCK_TOOLS = setOf(ToolDock.Tool.TEXT, ToolDock.Tool.LASER, ToolDock.Tool.TIMER)
+
+        /** El hilo donde llegan las medidas de los cuadros. */
+        private val frameHandler by lazy { Handler(HandlerThread("tinta-cuadros").apply { start() }.looper) }
 
         /** Las miniaturas se rehacen este tiempo después del último cambio. */
         private const val THUMBS_DELAY_MS = 1200L

@@ -16,10 +16,10 @@ object Tabs {
     val windows = arrayOfNulls<EditorActivity>(2)
 
     /**
-     * Con dos notas a la vista, la ventana que tiene la barra de herramientas y la de lápices: la
-     * última que se tocó. La otra sólo muestra su nota y su tira de hojas.
+     * Con dos notas a la vista, la ventana de la nota que se está usando (la última que se tocó): ahí
+     * van deshacer, las hojas, las fotos y lo demás que se elige en las barras.
      */
-    var barsSlot = 0
+    var activeSlot = 0
 
     /** Qué nota muestra cada ventana ahora. */
     private val active = arrayOfNulls<String>(2)
