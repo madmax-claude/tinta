@@ -1056,6 +1056,12 @@ class EditorActivity :
             setMargins(dp(10f).toInt(), dp(10f).toInt(), 0, 0)
         })
         textEditor = TextBoxEditor(this)
+        // "Atrás" con el cuadro de texto abierto lo cierra (como tocar afuera) en vez de cerrar la nota.
+        val textBack = object : androidx.activity.OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = textEditor.dismiss()
+        }
+        onBackPressedDispatcher.addCallback(this, textBack)
+        textEditor.onOpenChanged = { textBack.isEnabled = it }
         box.addView(textEditor, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         pens = prefs.pens
         selected = prefs.selectedPen.coerceIn(0, pens.lastIndex)
@@ -1525,7 +1531,11 @@ class EditorActivity :
             ToolDock.Tool.IMAGE -> launching {
                 pickMedia.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
             }
-            ToolDock.Tool.TEXT -> {
+            ToolDock.Tool.TEXT -> if (textTool) {
+                // Segundo toque: se apaga y vuelve la herramienta de antes.
+                leaveTextTool()
+                applyTool()
+            } else {
                 textTool = true
                 canvas.placingText = true
                 dock.setActive(ToolDock.Tool.TEXT)
@@ -1851,8 +1861,15 @@ class EditorActivity :
                 }
             },
             onCancel = {
+                val wasNew = pendingTextBox != null
                 pendingTextBox = null
-                if (textTool) canvas.placingText = true
+                if (wasNew) {
+                    // Cancelar un recuadro nuevo apaga la herramienta: el lápiz vuelve a escribir.
+                    leaveTextTool()
+                    applyTool()
+                } else if (textTool) {
+                    canvas.placingText = true
+                }
             },
         )
     }

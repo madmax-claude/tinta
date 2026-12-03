@@ -8,8 +8,8 @@ import android.view.Gravity
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -25,6 +25,10 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
     private val field = EditText(context)
     private val bar = LinearLayout(context)
     private val fonts = LinearLayout(context)
+
+    /** La letra elegida; al tocarla se despliega [fontList] con todas. */
+    private val fontButton = TextView(context)
+    private val fontList = ScrollView(context)
     private val sizeLabel = TextView(context)
     private val blocked = ArrayList<RectF>()
     private val target = RectF()
@@ -38,7 +42,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
     init {
         visibility = GONE
         isClickable = true
-        setOnClickListener { finish(commit = field.text?.isNotBlank() == true) }
+        setOnClickListener { if (!closeFontList()) finish(commit = field.text?.isNotBlank() == true) }
         field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         field.gravity = Gravity.TOP or Gravity.START
         field.setTextColor(context.getColor(R.color.ink))
@@ -57,32 +61,55 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         val bpad = context.dp(4f).toInt()
         bar.setPadding(bpad, bpad, bpad, bpad)
         bar.setOnClickListener { }
-        fonts.orientation = LinearLayout.HORIZONTAL
+        // Todas las letras en una lista corta que se despliega desde el botón (no a lo ancho de la hoja).
+        fonts.orientation = LinearLayout.VERTICAL
+        val lpad = context.dp(4f).toInt()
+        fonts.setPadding(lpad, lpad, lpad, lpad)
         for (family in Fonts.Family.entries) {
             fonts.addView(TextView(context).apply {
                 text = family.label
-                textSize = 13f
+                textSize = 15f
                 typeface = Fonts.typeface(family.id)
-                gravity = Gravity.CENTER
+                gravity = Gravity.CENTER_VERTICAL
+                maxLines = 1
                 setTextColor(context.getColor(R.color.ink))
                 background = context.getDrawable(R.drawable.bg_tool)
-                setPadding(context.dp(8f).toInt(), context.dp(4f).toInt(), context.dp(8f).toInt(), context.dp(4f).toInt())
+                setPadding(context.dp(12f).toInt(), 0, context.dp(12f).toInt(), 0)
                 contentDescription = family.label
-                tip(family.label)
                 setOnClickListener {
                     fontId = family.id
                     field.typeface = Fonts.typeface(fontId)
                     markFont()
+                    closeFontList()
                 }
-            }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(32f).toInt()).apply {
-                marginEnd = context.dp(4f).toInt()
-            })
+            }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, context.dp(40f).toInt()))
         }
-        val scroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(fonts)
+        fontList.addView(fonts)
+        fontList.isVerticalScrollBarEnabled = true
+        fontList.background = context.getDrawable(R.drawable.bg_popup)
+        fontList.elevation = context.dp(10f)
+        fontList.visibility = GONE
+        fontList.setOnClickListener { }
+        fontButton.textSize = 14f
+        fontButton.gravity = Gravity.CENTER_VERTICAL
+        fontButton.maxLines = 1
+        fontButton.setTextColor(context.getColor(R.color.ink))
+        fontButton.background = context.getDrawable(R.drawable.bg_tool)
+        fontButton.setPadding(context.dp(10f).toInt(), 0, context.dp(10f).toInt(), 0)
+        fontButton.contentDescription = "Letra"
+        fontButton.tip("Elegir la letra")
+        fontButton.setOnClickListener {
+            if (fontList.visibility == VISIBLE) {
+                closeFontList()
+            } else {
+                fontList.visibility = VISIBLE
+                place()
+                // Que se vea la elegida.
+                val i = Fonts.Family.entries.indexOfFirst { it.id == fontId }
+                fontList.post { fonts.getChildAt(i)?.let { fontList.scrollTo(0, (it.top - fontList.height / 3).coerceAtLeast(0)) } }
+            }
         }
-        bar.addView(scroll, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        bar.addView(fontButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(32f).toInt()))
         sizeLabel.textSize = 13f
         sizeLabel.setTextColor(context.getColor(R.color.ink))
         sizeLabel.gravity = Gravity.CENTER
@@ -91,6 +118,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         bar.addView(step("Más grande", "+") { changeSize(2f) })
         bar.addView(step("Listo", "Listo") { finish(commit = true) })
         addView(bar, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(fontList, LayoutParams(context.dp(FONT_LIST_W_DP).toInt(), context.dp(FONT_LIST_H_DP).toInt()))
 
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
@@ -130,6 +158,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         applySize()
         markFont()
         visibility = VISIBLE
+        onOpenChanged?.invoke(true)
         place()
         field.requestFocus()
         post {
@@ -175,6 +204,16 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
             val family = Fonts.Family.entries.getOrNull(i) ?: continue
             chip.isSelected = family.id == fontId
         }
+        val f = Fonts.fromId(fontId)
+        fontButton.text = "${f.label}  ▾"
+        fontButton.typeface = Fonts.typeface(f.id)
+    }
+
+    /** Cierra la lista de letras; true si estaba abierta. */
+    private fun closeFontList(): Boolean {
+        if (fontList.visibility != VISIBLE) return false
+        fontList.visibility = GONE
+        return true
     }
 
     private fun place() {
@@ -203,7 +242,31 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
             field.y -= shift
             bar.y -= shift
         }
+        if (fontList.visibility == VISIBLE) placeFontList()
         if (bar.width == 0 || width == 0) post { if (visibility == VISIBLE) place() }
+    }
+
+    /**
+     * Debajo del botón de la letra, o arriba de la barra si ahí hay más lugar (con el teclado abierto);
+     * se acorta para no tapar la barra.
+     */
+    private fun placeFontList() {
+        val full = context.dp(FONT_LIST_H_DP)
+        val gap = context.dp(4f)
+        val margin = context.dp(8f)
+        val barH = bar.height.takeIf { it > 0 }?.toFloat() ?: context.dp(40f)
+        val below = height - imeBottom - margin - (bar.y + barH + gap)
+        val above = bar.y - gap - margin
+        val down = below >= full || below >= above
+        val listH = minOf(full, maxOf(if (down) below else above, context.dp(120f))).toInt()
+        val lp = fontList.layoutParams
+        if (lp.height != listH) {
+            lp.height = listH
+            fontList.layoutParams = lp
+        }
+        fontList.y = if (down) bar.y + barH + gap else bar.y - gap - listH
+        val maxX = (width - context.dp(FONT_LIST_W_DP) - margin).coerceAtLeast(margin)
+        fontList.x = (bar.x + fontButton.left).coerceIn(margin, maxX)
     }
 
     private fun finish(commit: Boolean) {
@@ -216,15 +279,28 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         if (commit && value.isNotBlank()) done?.invoke(value, size, font) else cancel?.invoke()
     }
 
+    /** Avisa cuando se abre o se cierra (para que "atrás" lo cierre a él y no a la nota). */
+    var onOpenChanged: ((Boolean) -> Unit)? = null
+
+    /** Lo mismo que tocar afuera: guarda si hay algo escrito, si no cancela. */
+    fun dismiss() {
+        if (visibility != VISIBLE || closeFontList()) return
+        finish(commit = field.text?.isNotBlank() == true)
+    }
+
     private fun close() {
         onDone = null
         onCancel = null
         visibility = GONE
+        fontList.visibility = GONE
+        onOpenChanged?.invoke(false)
         field.clearFocus()
         context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
     }
 
     private companion object {
+        const val FONT_LIST_W_DP = 200f
+        const val FONT_LIST_H_DP = 300f
         const val MIN_SIZE = 8f
         const val MAX_SIZE = 96f
     }
