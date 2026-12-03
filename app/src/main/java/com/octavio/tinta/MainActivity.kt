@@ -1094,11 +1094,16 @@ class MainActivity : TintaActivity() {
             if (JnotesBatch.pending(this)) importJnotesBatch() else toast("No hay notas de Jnotes para importar")
             return
         }
-        val uris = when (intent?.action) {
-            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        // Lo que manda ImportActivity (desde otra app); VIEW y SEND directos quedan por compatibilidad.
+        val forwarded = intent?.let { IntentCompat.getParcelableArrayListExtra(it, EXTRA_IMPORT, Uri::class.java) }
+        val uris = when {
+            !forwarded.isNullOrEmpty() -> forwarded.toList()
+            intent?.action == Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            intent?.action == Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             else -> emptyList()
         }
+        // Que no se vuelva a importar si la pantalla se rearma con el mismo intent.
+        if (!forwarded.isNullOrEmpty()) intent.removeExtra(EXTRA_IMPORT)
         if (uris.isNotEmpty()) importAll(uris)
     }
 
@@ -1494,18 +1499,21 @@ class MainActivity : TintaActivity() {
         }
     }
 
-    private companion object {
-        const val FOLDER = 0
-        const val NOTE = 1
-        const val GAP = 2
-        const val NO_FOLDER = "-"
-        const val SEARCH_DELAY_MS = 300L
+    companion object {
+        /** Archivos para importar que manda [ImportActivity]. */
+        const val EXTRA_IMPORT = "importar"
+
+        private const val FOLDER = 0
+        private const val NOTE = 1
+        private const val GAP = 2
+        private const val NO_FOLDER = "-"
+        private const val SEARCH_DELAY_MS = 300L
 
         /** Lo que tarda en aparecer una miniatura que no estaba en memoria. */
-        const val THUMB_FADE_MS = 150L
-        const val REFILTER_MS = 400L
+        private const val THUMB_FADE_MS = 150L
+        private const val REFILTER_MS = 400L
 
         /** Lado más largo de la foto guardada: alcanza para la lista en la Tab P12 sin una foto enorme. */
-        const val WALL_MAX = 2048
+        private const val WALL_MAX = 2048
     }
 }
