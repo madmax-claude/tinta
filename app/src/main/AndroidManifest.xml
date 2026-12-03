@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
+        android:name=".TintaApp"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="33"
@@ -17,6 +18,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Tinta">
 
+        <!-- Dos notas una al lado de la otra dentro de la misma ventana (ver SideBySide). -->
+        <property
+            android:name="android.window.PROPERTY_ACTIVITY_EMBEDDING_SPLITS_ENABLED"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -24,7 +30,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Abrir o compartir un PDF o un .Jnotes desde otra app lo importa. -->
+        </activity>
+
+        <!-- Abrir o compartir un PDF o un .Jnotes desde otra app lo importa: pasa por acá para que Tinta
+             se abra en su propia tarea y no dentro de la otra app (ver ImportActivity). -->
+        <activity
+            android:name=".ImportActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <action android:name="android.intent.action.SEND" />

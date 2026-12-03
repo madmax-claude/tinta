@@ -1078,7 +1078,8 @@ class MainActivity : TintaActivity() {
         val intent = Intent(this, EditorActivity::class.java).putExtra(EditorActivity.EXTRA_ID, id)
         // Encontrada por lo escrito: la nota se abre mostrando dónde.
         if (snippets.containsKey(id)) intent.putExtra(EditorActivity.EXTRA_SEARCH, query)
-        startActivity(intent)
+        // Con la lista al lado de una nota, la nota tocada se abre en la mitad de la lista.
+        startActivity(intent, SideBySide.sameSide(this))
     }
 
     private fun newNote() {
@@ -1090,15 +1091,22 @@ class MainActivity : TintaActivity() {
 
     /** Un PDF o un .Jnotes abierto o compartido desde otra app (por ejemplo, desde el propio Jnotes). */
     private fun handleIncoming(intent: Intent?) {
-        if (intent?.action == JnotesBatch.ACTION) {
+        // Reabierta desde Recientes, la tarea vuelve con el intent con que nació: el archivo ya se importó.
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action == JnotesBatch.ACTION) {
             if (JnotesBatch.pending(this)) importJnotesBatch() else toast("No hay notas de Jnotes para importar")
             return
         }
-        val uris = when (intent?.action) {
-            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
-            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+        // Lo que manda ImportActivity (desde otra app); VIEW y SEND directos quedan por compatibilidad.
+        val forwarded = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_IMPORT, Uri::class.java)
+        val uris = when {
+            !forwarded.isNullOrEmpty() -> forwarded.toList()
+            intent.action == Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            intent.action == Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             else -> emptyList()
         }
+        // Que no se vuelva a importar si la pantalla se rearma con el mismo intent.
+        if (!forwarded.isNullOrEmpty()) intent.removeExtra(EXTRA_IMPORT)
         if (uris.isNotEmpty()) importAll(uris)
     }
 
@@ -1206,7 +1214,7 @@ class MainActivity : TintaActivity() {
                             this,
                             used,
                             0,
-                            PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor),
+                            PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor, store.designFile(n.id)),
                         ) { which ->
                             if (which.isEmpty()) toast("Marcá al menos una hoja") else {
                                 Exporter.start(this, store, n, format, which, saveAs = saveAs, saver = exportSaver) { it() }
@@ -1230,7 +1238,7 @@ class MainActivity : TintaActivity() {
 
     private fun finishImport(n: Note, folder: String?) {
         store.write(n.id, store.header(n), n.strokes, n.images, n.texts, n.widgets)
-        store.writeThumbnail(n.id, Render.thumbnail(n.strokes, n.images, n.texts, n.widgets, n.background, n.pages, 480, 360, n.paperColor))
+        store.writeThumbnail(n.id, Render.thumbnail(n.strokes, n.images, n.texts, n.widgets, n.background, n.pages, 480, 360, n.paperColor, store.designFile(n.id)))
         store.library.move(n.id, folder)
     }
 
@@ -1494,18 +1502,21 @@ class MainActivity : TintaActivity() {
         }
     }
 
-    private companion object {
-        const val FOLDER = 0
-        const val NOTE = 1
-        const val GAP = 2
-        const val NO_FOLDER = "-"
-        const val SEARCH_DELAY_MS = 300L
+    companion object {
+        /** Archivos para importar que manda [ImportActivity]. */
+        const val EXTRA_IMPORT = "importar"
+
+        private const val FOLDER = 0
+        private const val NOTE = 1
+        private const val GAP = 2
+        private const val NO_FOLDER = "-"
+        private const val SEARCH_DELAY_MS = 300L
 
         /** Lo que tarda en aparecer una miniatura que no estaba en memoria. */
-        const val THUMB_FADE_MS = 150L
-        const val REFILTER_MS = 400L
+        private const val THUMB_FADE_MS = 150L
+        private const val REFILTER_MS = 400L
 
         /** Lado más largo de la foto guardada: alcanza para la lista en la Tab P12 sin una foto enorme. */
-        const val WALL_MAX = 2048
+        private const val WALL_MAX = 2048
     }
 }

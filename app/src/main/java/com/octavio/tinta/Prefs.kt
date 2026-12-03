@@ -9,6 +9,7 @@ import com.octavio.tinta.model.Background
 import com.octavio.tinta.model.LassoFilter
 import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
+import com.octavio.tinta.storage.Designs
 import java.io.File
 
 /** Preferencias de la app: modo oscuro, lápices de la barra, colores guardados, lazo, hojas nuevas. */
@@ -166,6 +167,14 @@ class Prefs(context: Context) {
     var newBackground: Background
         get() = Background.fromId(p.getInt("background", Background.GRID.id))
         set(v) = p.edit { putInt("background", v.id) }
+
+    /** Con [newBackground] en diseño propio: el archivo de «Mis diseños» que llevan las notas nuevas. */
+    var newDesign: String?
+        get() = p.getString("new_design", null)
+        set(v) = p.edit { putString("new_design", v) }
+
+    /** «Mis diseños»: las imágenes que se pueden usar de fondo. */
+    val designsDir: File get() = File(dir, Designs.DIR)
 
     /** Radio del borrador en dp de pantalla. */
     var eraserRadius: Float

@@ -15,6 +15,12 @@ object Tabs {
     /** Las pantallas de cada ventana que están vivas, para avisarles cuando cambian sus pestañas. */
     val windows = arrayOfNulls<EditorActivity>(2)
 
+    /**
+     * Con dos notas a la vista, la ventana de la nota que se está usando (la última que se tocó): ahí
+     * van deshacer, las hojas, las fotos y lo demás que se elige en las barras.
+     */
+    var activeSlot = 0
+
     /** Qué nota muestra cada ventana ahora. */
     private val active = arrayOfNulls<String>(2)
 

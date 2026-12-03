@@ -118,4 +118,6 @@
     <string name="damaged_note">Nota dañada</string>
     <string name="damaged_note_meta">No se puede abrir</string>
     <string name="damaged_note_open">Esta nota está dañada y no se puede abrir. El archivo sigue en la tablet.</string>
+    <!-- Botón de la letra en el cuadro de texto: el nombre y una flechita que despliega la lista. -->
+    <string name="font_button">%1$s  ▾</string>
 </resources>

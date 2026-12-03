@@ -11,6 +11,7 @@ import com.octavio.tinta.model.NoteImage
 import com.octavio.tinta.model.NoteText
 import com.octavio.tinta.model.PageLayout
 import com.octavio.tinta.model.Widget
+import java.io.File
 import com.octavio.tinta.canvas.Elements
 import java.util.concurrent.Executors
 
@@ -27,8 +28,13 @@ class PageThumbs(private val widthPx: Int) {
         val widgets: List<Widget>,
         val background: Background,
         val pages: PageLayout,
-        val paperColor: Int? = null,
-    )
+        val paperColor: Int?,
+        /** El diseño propio de la nota (puede no existir). */
+        val design: File?,
+    ) {
+        /** Cuándo cambió el diseño: otro diseño, otras miniaturas. */
+        val designStamp: Long = design?.lastModified() ?: 0L
+    }
 
     /** Avisa (en el hilo de la pantalla) que está lista la miniatura de la hoja `k`. */
     var onReady: ((Int) -> Unit)? = null
@@ -96,7 +102,7 @@ class PageThumbs(private val widthPx: Int) {
             }
             if (s == null || sig == null) return@execute
             if (synchronized(lock) { cache[k]?.signature } == sig) return@execute
-            val bitmap = runCatching { Render.page(s.strokes, s.images, s.texts, s.widgets, s.background, s.pages, k, widthPx, s.paperColor) }.getOrNull()
+            val bitmap = runCatching { Render.page(s.strokes, s.images, s.texts, s.widgets, s.background, s.pages, k, widthPx, s.paperColor, s.design) }.getOrNull()
                 ?: return@execute
             synchronized(lock) { cache[k] = Thumb(sig, bitmap) }
             main.post { onReady?.invoke(k) }
@@ -125,7 +131,7 @@ class PageThumbs(private val widthPx: Int) {
         return sig
     }
 
-    private fun base(s: Snapshot) = s.background.id * 7919 + s.pages.hashCode() + (s.paperColor ?: 0) * 31
+    private fun base(s: Snapshot) = s.background.id * 7919 + s.pages.hashCode() + (s.paperColor ?: 0) * 31 + s.designStamp.hashCode() * 131
 
     private companion object {
         const val MAX_THUMBS = 60
