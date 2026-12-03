@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
 import com.octavio.tinta.tip
@@ -73,7 +74,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
                 gravity = Gravity.CENTER_VERTICAL
                 maxLines = 1
                 setTextColor(context.getColor(R.color.ink))
-                background = context.getDrawable(R.drawable.bg_tool)
+                setBackgroundResource(R.drawable.bg_tool)
                 setPadding(context.dp(12f).toInt(), 0, context.dp(12f).toInt(), 0)
                 contentDescription = family.label
                 setOnClickListener {
@@ -86,7 +87,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         }
         fontList.addView(fonts)
         fontList.isVerticalScrollBarEnabled = true
-        fontList.background = context.getDrawable(R.drawable.bg_popup)
+        fontList.setBackgroundResource(R.drawable.bg_popup)
         fontList.elevation = context.dp(10f)
         fontList.visibility = GONE
         fontList.setOnClickListener { }
@@ -94,12 +95,12 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
         fontButton.gravity = Gravity.CENTER_VERTICAL
         fontButton.maxLines = 1
         fontButton.setTextColor(context.getColor(R.color.ink))
-        fontButton.background = context.getDrawable(R.drawable.bg_tool)
+        fontButton.setBackgroundResource(R.drawable.bg_tool)
         fontButton.setPadding(context.dp(10f).toInt(), 0, context.dp(10f).toInt(), 0)
         fontButton.contentDescription = "Letra"
         fontButton.tip("Elegir la letra")
         fontButton.setOnClickListener {
-            if (fontList.visibility == VISIBLE) {
+            if (fontList.isVisible) {
                 closeFontList()
             } else {
                 fontList.visibility = VISIBLE
@@ -122,7 +123,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
 
         ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
-            if (visibility == VISIBLE) place()
+            if (isVisible) place()
             insets
         }
     }
@@ -130,7 +131,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
     fun setBlocked(rects: List<RectF>) {
         blocked.clear()
         for (r in rects) blocked.add(RectF(r))
-        if (visibility == VISIBLE) place()
+        if (isVisible) place()
     }
 
     fun open(
@@ -205,13 +206,13 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
             chip.isSelected = family.id == fontId
         }
         val f = Fonts.fromId(fontId)
-        fontButton.text = "${f.label}  ▾"
+        fontButton.text = context.getString(R.string.font_button, f.label)
         fontButton.typeface = Fonts.typeface(f.id)
     }
 
     /** Cierra la lista de letras; true si estaba abierta. */
     private fun closeFontList(): Boolean {
-        if (fontList.visibility != VISIBLE) return false
+        if (!fontList.isVisible) return false
         fontList.visibility = GONE
         return true
     }
@@ -242,8 +243,8 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
             field.y -= shift
             bar.y -= shift
         }
-        if (fontList.visibility == VISIBLE) placeFontList()
-        if (bar.width == 0 || width == 0) post { if (visibility == VISIBLE) place() }
+        if (fontList.isVisible) placeFontList()
+        if (bar.width == 0 || width == 0) post { if (isVisible) place() }
     }
 
     /**
@@ -284,7 +285,7 @@ class TextBoxEditor(context: Context) : FrameLayout(context) {
 
     /** Lo mismo que tocar afuera: guarda si hay algo escrito, si no cancela. */
     fun dismiss() {
-        if (visibility != VISIBLE || closeFontList()) return
+        if (!isVisible || closeFontList()) return
         finish(commit = field.text?.isNotBlank() == true)
     }
 
