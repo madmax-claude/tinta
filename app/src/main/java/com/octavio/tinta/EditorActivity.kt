@@ -286,6 +286,14 @@ class EditorActivity :
         // La nota que se acaba de abrir (al lado o sola) es la que se va a usar.
         if (savedInstanceState == null) Tabs.activeSlot = slot
         refreshBars()
+        // Al dividirse o juntarse las mitades (o girar), cada ventana cambia de tamaño: ahí se vuelve a
+        // ver qué mitad lleva las barras.
+        window.decorView.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) {
+                handler.removeCallbacks(barsCheck)
+                handler.post(barsCheck)
+            }
+        }
         window.addOnFrameMetricsAvailableListener(slowFrames, frameHandler)
     }
 
@@ -343,14 +351,27 @@ class EditorActivity :
     /** Si esta mitad lleva las barras: sola, o la del lado elegido. */
     private fun holdsBars(): Boolean {
         val other = otherShown() ?: return true
-        val metrics = WindowMetricsCalculator.getOrCreate()
-        val mine = metrics.computeCurrentWindowMetrics(this).bounds
-        val theirs = metrics.computeCurrentWindowMetrics(other).bounds
+        val mine = screenBounds()
+        val theirs = other.screenBounds()
         return when {
             mine.left != theirs.left -> (mine.left > theirs.left) == prefs.dockRight
             mine.top != theirs.top -> (mine.top > theirs.top) == (prefs.toolbarY >= 0.5f)
             else -> slot == 0
         }
+    }
+
+    /**
+     * Dónde está esta ventana en la pantalla. Recién dividida, lo que informa el sistema puede ser
+     * todavía la ventana entera; por eso se mira la vista ya ubicada y se vuelve a decidir con cada
+     * cambio de tamaño (ver `onCreate`).
+     */
+    private fun screenBounds(): android.graphics.Rect {
+        val decor = window.decorView
+        if (decor.width > 0 && decor.height > 0) {
+            decor.getLocationOnScreen(location)
+            return android.graphics.Rect(location[0], location[1], location[0] + decor.width, location[1] + decor.height)
+        }
+        return WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this).bounds
     }
 
     /** La mitad que muestra las barras (esta, si está sola). */
