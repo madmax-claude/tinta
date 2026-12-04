@@ -686,7 +686,7 @@ class MainActivity : TintaActivity() {
 
     private fun refresh() {
         store.io.execute {
-            val all = store.list()
+            val all = store.notes()
             runOnUiThread {
                 notes = all
                 showFolder()

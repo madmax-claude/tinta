@@ -8,6 +8,9 @@ enum class PageSize(val id: Int, val label: String, val widthMm: Float, val heig
     INFINITE(0, "Infinita", 0f, 0f),
     A4(1, "A4", 210f, 297f),
     A5(2, "A5", 148f, 210f),
+
+    /** La de los nodos del mapa: una ficha. Las versiones sin ella la abren como infinita. */
+    A6(8, "A6", 105f, 148f),
     A3(3, "A3", 297f, 420f),
     B5(4, "B5", 176f, 250f),
     LETTER(5, "Carta", 215.9f, 279.4f),

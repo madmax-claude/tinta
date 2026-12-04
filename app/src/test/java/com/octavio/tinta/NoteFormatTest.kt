@@ -84,6 +84,20 @@ class NoteFormatTest {
         assertEquals(header, DataInputStream(ByteArrayInputStream(bytes)).use { NoteFormat.readHeader(it) })
     }
 
+    /** La ficha de un nodo del mapa: A6 apaisada, sin subir la versión del formato. */
+    @Test
+    fun mapCardKeepsA6WithoutNewVersion() {
+        val pages = PageLayout(PageSize.A6, landscape = true)
+        assertEquals(NoteFormat.versionFor(false, pages.horizontal, false, pages.hasSheetMeta()) <= 12, true)
+        val header = NoteFormat.Header("Calor", Background.GRID, 1L, 2L, Viewport(), 0, pages)
+        val bytes = ByteArrayOutputStream().also { buf -> DataOutputStream(buf).use { NoteFormat.writeHeader(it, header) } }.toByteArray()
+        val back = DataInputStream(ByteArrayInputStream(bytes)).use { NoteFormat.readHeader(it) }
+        assertEquals(PageSize.A6, back.pages.size)
+        assertEquals(true, back.pages.landscape)
+        // A6 apaisada: 148 × 105 mm.
+        assertEquals(back.pages.width / back.pages.height, 148f / 105f, 1e-3f)
+    }
+
     /** Una nota de la versión 2 (sin hojas) se sigue leyendo, como infinita. */
     @Test
     fun readsVersion2() {

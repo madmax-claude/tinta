@@ -674,7 +674,7 @@ class EditorActivity :
     private fun chooseNote(anchor: View, beside: Boolean) {
         val here = Tabs.list(prefs, slot).toSet()
         store.io.execute {
-            val all = store.list()
+            val all = store.notes()
             val folders = store.library.folders().associate { it.id to it.name }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
