@@ -27,6 +27,12 @@
             android:layout_weight="1"
             android:layout_marginStart="4dp" />
 
+        <!-- Dónde aparecen las ventanitas de los botones cuando actúan sobre esta nota desde la otra mitad. -->
+        <View
+            android:id="@+id/top_anchor"
+            android:layout_width="1dp"
+            android:layout_height="match_parent" />
+
         <ImageButton
             android:id="@+id/search"
             style="@style/ToolButton"

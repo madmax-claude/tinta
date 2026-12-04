@@ -156,4 +156,7 @@
     <string name="sheet_custom_hint">Ancho y alto como se ve la hoja, entre %1$d y %2$d mm. Más ancha que alta queda apaisada.</string>
     <string name="pull_add_more">Seguí deslizando para agregar una hoja</string>
     <string name="pull_add_ready">Soltá para agregar una hoja</string>
+    <string name="drop_beside">Soltá para verla al lado</string>
+    <string name="drop_to_other">Soltá para pasarla a este lado</string>
+    <string name="drop_need_two">Abrí otra pestaña para ver dos notas a la vez</string>
 </resources>

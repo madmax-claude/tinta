@@ -26,6 +26,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -88,6 +89,7 @@ import com.octavio.tinta.ui.Chrome
 import com.octavio.tinta.ui.Fonts
 import com.octavio.tinta.ui.NodeDialog
 import com.octavio.tinta.ui.CropDialog
+import com.octavio.tinta.ui.DropHint
 import com.octavio.tinta.ui.FloatingToolbar
 import com.octavio.tinta.ui.PageStrip
 import com.octavio.tinta.ui.PageThumbs
@@ -169,6 +171,13 @@ class EditorActivity :
     /** Las miniaturas se rehacen un rato después del último cambio, no con cada trazo. */
     private val thumbsUpdate = Runnable { updatePageStrip(snapshot = true) }
     private lateinit var exitFullscreen: ImageButton
+
+    /** Dónde va la nota de una pestaña que se arrastra fuera de la barra (ver [onTabDragOut]). */
+    private lateinit var dropHint: DropHint
+
+    /** Qué le toca a la barra de arriba de esta mitad (ver [applyTopRole]). */
+    private var topBack = true
+    private var topButtons = true
 
     /** Esta ventana: 0 la de la lista, 1 la de al lado. */
     private var slot = 0
@@ -256,18 +265,21 @@ class EditorActivity :
         tabs = findViewById(R.id.tabs)
         tabs.callbacks = this
 
-        findViewById<View>(R.id.back).setOnClickListener { finish() }
-        findViewById<View>(R.id.search).setOnClickListener { if (searchPanel.isOpen) closeSearch() else openSearch() }
-        findViewById<View>(R.id.sheet).setOnClickListener { pickSheet(shownAnchor(it)) }
-        findViewById<View>(R.id.beside).setOnClickListener { chooseNote(shownAnchor(it), beside = true) }
+        // Con dos notas a la vista hay una sola franja arriba: la flecha y los botones actúan sobre
+        // la nota que se está usando (la última que se tocó), esté en la mitad que esté.
+        findViewById<View>(R.id.back).setOnClickListener { leaveEditor() }
+        findViewById<View>(R.id.search).setOnClickListener { target().toggleSearch() }
+        findViewById<View>(R.id.sheet).setOnClickListener { val t = target(); t.pickSheet(t.popupAnchor(it, this)) }
+        findViewById<View>(R.id.beside).setOnClickListener { val t = target(); t.chooseNote(t.popupAnchor(it, this), beside = true) }
         findViewById<ImageButton>(R.id.dark).apply {
             setImageResource(if (isDark) R.drawable.ic_light else R.drawable.ic_dark)
             contentDescription = getString(if (isDark) R.string.light_mode else R.string.dark_mode)
             setOnClickListener { toggleDark() }
         }
-        findViewById<View>(R.id.fit).setOnClickListener { canvas.fitToContent(animate = true) }
+        findViewById<View>(R.id.fit).setOnClickListener { target().canvas.fitToContent(animate = true) }
         findViewById<View>(R.id.export).setOnClickListener { v ->
-            Popups.exportFormats(this, shownAnchor(v)) { format, saveAs -> export(format, saveAs) }
+            val t = target()
+            Popups.exportFormats(t, t.popupAnchor(v, this)) { format, saveAs -> t.export(format, saveAs) }
         }
         findViewById<View>(R.id.fullscreen).setOnClickListener { setFullscreen(true) }
         findViewById<View>(R.id.node_map).apply {
@@ -287,8 +299,9 @@ class EditorActivity :
         TopBarFit.install(findViewById(R.id.topbar))
 
         setupOverlays()
+        dropHint = DropHint(this).also { (window.decorView as ViewGroup).addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         applyColors()
-        setFullscreen(prefs.fullscreen)
+        setFullscreen(prefs.fullscreen, both = false)
 
         Tabs.windows[slot]?.takeIf { it !== this && !it.isFinishing }?.finish() // una sola pantalla por ventana
         Tabs.windows[slot] = this
@@ -408,8 +421,19 @@ class EditorActivity :
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         // Tocar una nota (fuera de las barras) la vuelve la que se usa. No cambia nada en pantalla
         // salvo deshacer y la lupa de las barras.
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && !onBars(ev)) becomeActive()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && !onBars(ev) && !onTopButtons(ev)) becomeActive()
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** Si el toque cae en los botones de arriba (no en las pestañas): actúan sobre la nota en uso, no la cambian. */
+    private fun onTopButtons(ev: MotionEvent): Boolean {
+        if (!::tabs.isInitialized) return false
+        val bar = findViewById<View>(R.id.topbar)
+        if (!bar.isShown) return false
+        bar.getLocationInWindow(location)
+        val x = ev.x - location[0]
+        val y = ev.y - location[1]
+        return y >= 0 && y < bar.height && x >= tabs.right && x < bar.width
     }
 
     private val location = IntArray(2)
@@ -430,6 +454,57 @@ class EditorActivity :
         Tabs.activeSlot = slot
         if (otherShown() != null) Diag.log("nota en uso: ventana $slot")
         showActiveState()
+        showFocus()
+    }
+
+    /** La pestaña elegida de la nota que no se usa se ve apagada. */
+    private fun showFocus() {
+        if (!::tabs.isInitialized) return
+        tabs.focused = isActive()
+        otherShown()?.let { it.tabs.focused = it.isActive() }
+    }
+
+    /**
+     * Las dos barras de arriba forman una franja: a un costado la flecha, al otro los botones; las
+     * pestañas, sobre cada nota. Una arriba de la otra, la de arriba lleva todo y la de abajo sólo
+     * sus pestañas.
+     */
+    private fun applyTopRole() {
+        val other = otherShown()
+        var back = true
+        var buttons = true
+        if (other != null) {
+            val mine = screenBounds()
+            val theirs = other.screenBounds()
+            when {
+                mine.left != theirs.left -> {
+                    back = mine.left < theirs.left
+                    buttons = !back
+                }
+                mine.top != theirs.top -> {
+                    back = mine.top < theirs.top
+                    buttons = back
+                }
+            }
+        }
+        topBack = back
+        topButtons = buttons
+        TopBarFit.setRole(findViewById(R.id.topbar), back, buttons)
+        if (::exitFullscreen.isInitialized) exitFullscreen.visibility = if (prefs.fullscreen && back) View.VISIBLE else View.GONE
+    }
+
+    /** Dónde abrir la ventanita de un botón de arriba: junto al botón, o en esta mitad si el botón está en la otra. */
+    private fun popupAnchor(button: View, bar: EditorActivity): View =
+        if (bar === this) shownAnchor(button) else findViewById(R.id.top_anchor)
+
+    private fun toggleSearch() {
+        if (searchPanel.isOpen) closeSearch() else openSearch()
+    }
+
+    /** La flecha: vuelve a la lista. Con dos notas a la vista (una sola franja arriba), se cierran las dos. */
+    private fun leaveEditor() {
+        otherShown()?.finish()
+        finish()
     }
 
     /** Lo que muestran las barras de la nota que se usa: si se puede deshacer, y la lupa. */
@@ -444,8 +519,10 @@ class EditorActivity :
         if (!::dock.isInitialized || isFinishing) return
         splitShown = otherShown() != null
         setBarsShown(holdsBars())
+        applyTopRole()
         // Deshacer y la lupa, de la nota que se usa (pudo cerrarse la otra mitad).
         if (dock.isVisible) target().showActiveState()
+        showFocus()
     }
 
     private fun setBarsShown(shown: Boolean) {
@@ -680,8 +757,7 @@ class EditorActivity :
         PopupMenu(this, anchor).apply {
             if (id == note?.id) menu.add(R.string.rename).setOnMenuItemClickListener { rename(); true }
             menu.add(R.string.move_beside).setOnMenuItemClickListener {
-                closeTab(id)
-                openBeside(this@EditorActivity, id, 1 - slot)
+                moveBeside(id)
                 true
             }
             menu.add(R.string.close_tab).setOnMenuItemClickListener { closeTab(id); true }
@@ -690,6 +766,64 @@ class EditorActivity :
     }
 
     override fun onAddTab(anchor: View) = chooseNote(anchor, beside = false)
+
+    /** La pestaña pasa a la otra mitad (que se abre si no estaba). */
+    private fun moveBeside(id: String) {
+        closeTab(id)
+        openBeside(this, id, 1 - slot)
+    }
+
+    // --- Arrastrar una pestaña para ver dos notas a la vez ---
+
+    private class Drop(val zone: android.graphics.Rect?, val hot: Boolean, val label: String)
+
+    /** Dónde quedaría la nota `id` si se suelta en (rawX, rawY) de la pantalla. */
+    private fun dropFor(rawX: Float, rawY: Float): Drop {
+        val x = rawX.toInt()
+        val y = rawY.toInt()
+        otherShown()?.let { other ->
+            return Drop(other.canvasOnScreen(), other.screenBounds().contains(x, y), getString(R.string.drop_to_other))
+        }
+        // Sola: con una sola pestaña no queda nada de este lado.
+        if (Tabs.list(prefs, slot).size < 2) return Drop(null, false, getString(R.string.drop_need_two))
+        // Se abre del lado de al lado: a la derecha, o abajo con la tablet parada (como divide [SideBySide]).
+        val area = canvasOnScreen()
+        val screen = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(this).bounds
+        val half = if (screen.height() > screen.width()) {
+            android.graphics.Rect(area.left, area.centerY(), area.right, area.bottom)
+        } else {
+            android.graphics.Rect(area.centerX(), area.top, area.right, area.bottom)
+        }
+        return Drop(half, half.contains(x, y), getString(R.string.drop_beside))
+    }
+
+    private fun canvasOnScreen(): android.graphics.Rect {
+        val at = IntArray(2)
+        canvas.getLocationOnScreen(at)
+        return android.graphics.Rect(at[0], at[1], at[0] + canvas.width, at[1] + canvas.height)
+    }
+
+    override fun onTabDragOut(id: String, title: String, rawX: Float, rawY: Float) {
+        val d = dropFor(rawX, rawY)
+        dropHint.face = Fonts.typeface(prefs.font)
+        dropHint.show(d.zone, d.hot, d.label, title, rawX, rawY)
+        otherShown()?.let {
+            it.dropHint.face = dropHint.face
+            it.dropHint.show(d.zone, d.hot, d.label, title, rawX, rawY)
+        }
+    }
+
+    override fun onTabDragOutEnd(id: String, rawX: Float, rawY: Float, drop: Boolean) {
+        val d = dropFor(rawX, rawY)
+        dropHint.hide()
+        otherShown()?.dropHint?.hide()
+        if (!drop || !d.hot) return
+        Diag.log("pestaña llevada al lado (ventana $slot)")
+        val other = otherShown()
+        moveBeside(id)
+        // La que se llevó es la que se va a usar (una que se abre al lado ya lo es al abrirse).
+        other?.takeIf { !it.isFinishing }?.becomeActive()
+    }
 
     /** Elige una nota (o una nueva) para abrirla en una pestaña o en la otra mitad. */
     private fun chooseNote(anchor: View, beside: Boolean) {
@@ -819,10 +953,7 @@ class EditorActivity :
         if (!hasFocus) return
         // Con dos notas en paralelo, lo que se cambió en la otra (modo, lápices) vale acá también.
         if (prefs.dark != isDark || prefs.look != lookShown) {
-            handler.removeCallbacks(autosave)
-            canvas.finishPending()
-            save(withThumbnail = false)
-            recreate()
+            refreshLook()
             return
         }
         val saved = prefs.pens
@@ -1842,12 +1973,15 @@ class EditorActivity :
      * Pantalla completa: se esconden las barras del sistema (vuelven un momento deslizando desde el
      * borde) y la barra de arriba; queda un botoncito para salir.
      */
-    private fun setFullscreen(on: Boolean) {
+    /** Pantalla completa (sin barras); con dos notas a la vista, las dos (`both`), así la franja no se corta. */
+    private fun setFullscreen(on: Boolean, both: Boolean = true) {
         prefs.fullscreen = on
         findViewById<View>(R.id.topbar).visibility = if (on) View.GONE else View.VISIBLE
         findViewById<View>(R.id.topbar_divider).visibility = if (on) View.GONE else View.VISIBLE
         updateNodeBar()
-        exitFullscreen.visibility = if (on) View.VISIBLE else View.GONE
+        // Un solo botón para salir: el del lado de la flecha.
+        exitFullscreen.visibility = if (on && topBack) View.VISIBLE else View.GONE
+        if (both) otherShown()?.setFullscreen(on, both = false)
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -2362,11 +2496,18 @@ class EditorActivity :
         changed(redraw = false)
     }
 
+    /** Modo claro u oscuro: con dos notas a la vista, cambian las dos a la vez. */
     private fun toggleDark() {
+        prefs.dark = !isDark
+        otherShown()?.refreshLook()
+        refreshLook()
+    }
+
+    /** Guarda y se vuelve a armar con el modo y la apariencia de Configuración. */
+    private fun refreshLook() {
         handler.removeCallbacks(autosave)
         canvas.finishPending()
         save(withThumbnail = false)
-        prefs.dark = !isDark
         recreate()
     }
 
