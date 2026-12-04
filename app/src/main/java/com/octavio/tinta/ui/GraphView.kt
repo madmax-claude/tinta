@@ -53,6 +53,9 @@ class GraphView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private var tx = 0f
     private var ty = 0f
 
+    /** Hasta tener tamaño, la cámara no sabe dónde está el medio de la vista. */
+    private var cameraSet = false
+
     /** El elegido y sus vecinos (para iluminarlos). */
     var selected = -1
         private set
@@ -238,6 +241,20 @@ class GraphView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
                 invalidate()
             }
             start()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (!cameraSet && w > 0 && h > 0) {
+            // El centro del mundo (hacia donde se juntan los puntos) en el medio de la vista.
+            cameraSet = true
+            tx = w / 2f
+            ty = h / 2f
+        } else if (oldw > 0 && oldh > 0) {
+            // Al cambiar de tamaño (girar, abrir algo al lado) sigue mirando el mismo centro.
+            tx += (w - oldw) / 2f
+            ty += (h - oldh) / 2f
         }
     }
 

@@ -1486,7 +1486,8 @@ class EditorActivity :
         prefs.topBarColor?.let { c ->
             Chrome.paint(findViewById(R.id.topbar), c)
             Chrome.paint(findViewById(R.id.node_bar), c)
-            Chrome.contrast(findViewById(R.id.node_title), c)
+            Chrome.paint(findViewById(R.id.node_links), c)
+            findViewById<android.widget.TextView>(R.id.node_keywords).setTextColor(Chrome.muted(c))
             // Arriba, detrás de la barra del sistema, el mismo color (abajo queda el de siempre).
             val root = findViewById<View>(R.id.root)
             val rest = getColor(R.color.chrome)

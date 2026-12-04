@@ -166,7 +166,9 @@ class MapActivity : TintaActivity(), GraphView.Listener {
                 nodes = list
                 infos = all
                 val g = MapGraph.build(list)
-                graphView.setGraph(g, places + spawn, fit = fitNext)
+                // La primera vez, o cuando aparece el primer nodo, se muestra todo.
+                val wasEmpty = (graphView.graph?.size ?: 0) == 0
+                graphView.setGraph(g, places + spawn, fit = fitNext || (wasEmpty && g.size > 0))
                 spawn.clear()
                 fitNext = false
                 findViewById<View>(R.id.map_empty).visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
@@ -243,7 +245,7 @@ class MapActivity : TintaActivity(), GraphView.Listener {
             keywords.setText(R.string.map_ghost)
             links.text = resources.getQuantityString(R.plurals.map_ghost_used, by, by)
             thumb.visibility = View.GONE
-            open.setText(R.string.map_new_node)
+            open.setText(R.string.map_create_node)
             findViewById<View>(R.id.card_beside).visibility = View.GONE
             findViewById<View>(R.id.card_edit).visibility = View.GONE
         } else {

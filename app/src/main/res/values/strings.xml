@@ -131,6 +131,7 @@
     <string name="map_edit">Título y palabras clave</string>
     <string name="node_links">Vínculos</string>
     <string name="node_back_to_map">Ver en el mapa</string>
+    <string name="map_create_node">Crear el nodo</string>
     <string name="map_ghost">Todavía no es un nodo: es una palabra clave.</string>
     <plurals name="map_ghost_used">
         <item quantity="one">La usa %d nodo.</item>
