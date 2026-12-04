@@ -62,6 +62,9 @@ import com.octavio.tinta.model.NoteImage
 import com.octavio.tinta.model.NoteText
 import com.octavio.tinta.model.Figure2D
 import com.octavio.tinta.model.FigureKind
+import com.octavio.tinta.model.Keywords
+import com.octavio.tinta.model.MapGraph
+import com.octavio.tinta.model.MapNode
 import com.octavio.tinta.model.PageLayout
 import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
@@ -84,6 +87,7 @@ import com.octavio.tinta.ui.AudioPlayerBar
 import com.octavio.tinta.ui.CaptureBar
 import com.octavio.tinta.ui.Chrome
 import com.octavio.tinta.ui.Fonts
+import com.octavio.tinta.ui.NodeDialog
 import com.octavio.tinta.ui.CropDialog
 import com.octavio.tinta.ui.FloatingToolbar
 import com.octavio.tinta.ui.PageStrip
@@ -266,6 +270,17 @@ class EditorActivity :
             Popups.exportFormats(this, shownAnchor(v)) { format, saveAs -> export(format, saveAs) }
         }
         findViewById<View>(R.id.fullscreen).setOnClickListener { setFullscreen(true) }
+        findViewById<View>(R.id.node_map).apply {
+            tip(contentDescription)
+            setOnClickListener { showOnMap() }
+        }
+        findViewById<View>(R.id.node_edit).apply {
+            tip(contentDescription)
+            setOnClickListener { editNode() }
+        }
+        findViewById<View>(R.id.node_title).setOnClickListener { editNode() }
+        findViewById<View>(R.id.node_keywords).setOnClickListener { editNode() }
+        findViewById<View>(R.id.node_links).setOnClickListener { nodeLinks(it) }
         listOf(R.id.search, R.id.sheet, R.id.beside, R.id.dark, R.id.fit, R.id.fullscreen, R.id.export).forEach {
             findViewById<View>(it).apply { tip(contentDescription) }
         }
@@ -281,6 +296,11 @@ class EditorActivity :
         val again = savedInstanceState?.let { Tabs.lastShown(slot) }
         val id = again ?: intent.getStringExtra(EXTRA_ID) ?: Tabs.list(prefs, slot).firstOrNull() ?: return finish()
         if (savedInstanceState == null) pendingSearch = intent.getStringExtra(EXTRA_SEARCH)?.takeIf { it.isNotBlank() }
+        // Un nodo del mapa reemplaza al nodo que hubiera en las pestañas: si no, cada nodo que se
+        // abre desde el mapa deja una pestaña más.
+        if (savedInstanceState == null && store.map.isNode(id)) {
+            for (t in Tabs.list(prefs, slot)) if (t != id && store.map.isNode(t) && Tabs.showing(t) < 0) Tabs.remove(prefs, slot, t)
+        }
         loadTitles()
         openTab(id)
         // La nota que se acaba de abrir (al lado o sola) es la que se va a usar.
@@ -302,6 +322,7 @@ class EditorActivity :
         // Una nota pudo borrarse desde la lista.
         Tabs.prune(prefs) { store.file(it).exists() }
         loadTitles()
+        updateNodeBar()
     }
 
     override fun onDestroy() {
@@ -712,6 +733,7 @@ class EditorActivity :
         canvas.widgets = n.widgets
         updateUndo()
         refreshTabs()
+        updateNodeBar()
         pageThumbs.clear()
         updatePageStrip(snapshot = true)
         // Una nota con hojas recién creada empieza con la primera hoja al ancho de la pantalla.
@@ -1463,6 +1485,8 @@ class EditorActivity :
     private fun applyColors() {
         prefs.topBarColor?.let { c ->
             Chrome.paint(findViewById(R.id.topbar), c)
+            Chrome.paint(findViewById(R.id.node_bar), c)
+            Chrome.contrast(findViewById(R.id.node_title), c)
             // Arriba, detrás de la barra del sistema, el mismo color (abajo queda el de siempre).
             val root = findViewById<View>(R.id.root)
             val rest = getColor(R.color.chrome)
@@ -1818,6 +1842,7 @@ class EditorActivity :
         prefs.fullscreen = on
         findViewById<View>(R.id.topbar).visibility = if (on) View.GONE else View.VISIBLE
         findViewById<View>(R.id.topbar_divider).visibility = if (on) View.GONE else View.VISIBLE
+        updateNodeBar()
         exitFullscreen.visibility = if (on) View.VISIBLE else View.GONE
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         if (on) {
@@ -2337,12 +2362,146 @@ class EditorActivity :
 
     private fun rename() {
         val n = note ?: return
-        askText(getString(R.string.rename), n.title) {
-            n.title = it
-            titles[n.id] = it
-            refreshTabs()
-            changed(redraw = false)
+        askText(getString(R.string.rename), n.title) { renameShown(it) }
+    }
+
+    /** La nota que muestra esta ventana. */
+    fun showingNote(): String? = note?.id
+
+    /** Cambia el título de la nota que se ve (también desde el mapa, si está abierta acá). */
+    fun renameShown(title: String) {
+        val n = note ?: return
+        n.title = title
+        titles[n.id] = title
+        refreshTabs()
+        updateNodeBar()
+        changed(redraw = false)
+    }
+
+    // --- Nodos del mapa ---
+
+    /** Muestra un nodo en lugar del nodo que se está viendo (sin dejar una pestaña por cada uno). */
+    fun showNode(id: String) {
+        val cur = note?.id
+        if (id == cur) return
+        if (Tabs.showing(id) >= 0) {
+            toast(getString(R.string.already_open))
+            return
         }
+        openTab(id)
+        if (cur != null && cur != id && store.map.isNode(cur)) {
+            Tabs.remove(prefs, slot, cur)
+            refreshTabs()
+        }
+    }
+
+    private fun isNodeShown() = note?.let { store.map.isNode(it.id) } == true
+
+    /** El título y las palabras clave arriba de la hoja, sólo si la nota es un nodo. */
+    private fun updateNodeBar() {
+        val bar = findViewById<View>(R.id.node_bar)
+        val n = note
+        if (n == null || !store.map.isNode(n.id) || prefs.fullscreen) {
+            bar.visibility = View.GONE
+            return
+        }
+        bar.visibility = View.VISIBLE
+        findViewById<android.widget.TextView>(R.id.node_title).text = n.title
+        val own = Keywords.key(n.title)
+        val words = Keywords.split(store.map.keywords(n.id).orEmpty()).filter { Keywords.key(it) != own }
+        findViewById<android.widget.TextView>(R.id.node_keywords).text =
+            if (words.isEmpty()) getString(R.string.node_no_keywords) else words.joinToString("  ·  ")
+    }
+
+    /** El grafo de todos los nodos, armado en el hilo de disco; `then` en el de la pantalla. */
+    private fun withGraph(then: (MapGraph, List<MapNode>) -> Unit) {
+        val shown = note
+        store.io.execute {
+            val all = store.list().associateBy { it.id }
+            val nodes = store.map.entries().mapNotNull { (id, e) ->
+                // La que se ve, con su título de ahora aunque todavía no se haya guardado.
+                val title = if (id == shown?.id) shown.title else all[id]?.takeIf { !it.damaged }?.title
+                title?.let { MapNode(id, it, e.keywords) }
+            }
+            val g = MapGraph.build(nodes)
+            runOnUiThread { if (!isDestroyed) then(g, nodes) }
+        }
+    }
+
+    private fun editNode() {
+        val n = note ?: return
+        if (!store.map.isNode(n.id)) return
+        withGraph { g, nodes ->
+            if (note?.id != n.id) return@withGraph
+            val nodeTitles = nodes.map { Keywords.key(it.title) }.toSet()
+            val names = g.vertices.indices.sortedByDescending { g.degree[it] }.map { g.vertices[it].label }
+            NodeDialog.show(
+                this, "Título y palabras clave", n.title, store.map.keywords(n.id).orEmpty(), names,
+                { it in nodeTitles }, "Guardar",
+            ) { t, words ->
+                store.map.setKeywords(n.id, words)
+                if (t != n.title) renameShown(t) else updateNodeBar()
+            }
+        }
+    }
+
+    /** A qué nodos apunta este y cuáles lo nombran: tocar uno lo abre en su lugar. */
+    private fun nodeLinks(anchor: View) {
+        val n = note ?: return
+        withGraph { g, _ ->
+            val i = g.indexOf(n.id)
+            if (i < 0 || note?.id != n.id) return@withGraph
+            val out = g.links(i).map { g.vertices[it] }.sortedBy { it.label.lowercase() }
+            val inn = g.backlinks(i).map { g.vertices[it] }.sortedBy { it.label.lowercase() }
+            PopupMenu(this, anchor).apply {
+                menu.add("Nombra a").isEnabled = false
+                if (out.isEmpty()) menu.add("   (ninguno)").isEnabled = false
+                for (v in out) {
+                    val label = if (v.ghost) "   ○ ${v.label}  (crear)" else "   ● ${v.label}"
+                    menu.add(label).setOnMenuItemClickListener {
+                        val id = v.noteId
+                        if (id != null) showNode(id) else createNodeFrom(v.label)
+                        true
+                    }
+                }
+                menu.add("Lo nombran").isEnabled = false
+                if (inn.isEmpty()) menu.add("   (ninguno)").isEnabled = false
+                for (v in inn) menu.add("   ● ${v.label}").setOnMenuItemClickListener {
+                    v.noteId?.let(::showNode)
+                    true
+                }
+                show()
+            }
+        }
+    }
+
+    /** Un nodo nuevo para una palabra clave que todavía no tenía. Se abre en lugar de este. */
+    private fun createNodeFrom(title: String) {
+        withGraph { g, nodes ->
+            val nodeTitles = nodes.map { Keywords.key(it.title) }.toSet()
+            val names = g.vertices.map { it.label }
+            NodeDialog.show(this, "Crear «$title»", title, "", names, { it in nodeTitles }, "Crear y escribir") { t, words ->
+                val created = createNote(store, prefs, null, title = t, pages = PageLayout(PageSize.A6, landscape = true))
+                store.map.setKeywords(created.id, words)
+                titles[created.id] = t
+                showNode(created.id)
+            }
+        }
+    }
+
+    /** Vuelve al mapa con este nodo elegido. */
+    private fun showOnMap() {
+        val id = note?.id ?: return
+        MapActivity.shown?.let {
+            it.focusNode(id)
+            if (!it.isFinishing && Tabs.windows[1] === this) return // el mapa está al lado
+        }
+        save(withThumbnail = true)
+        startActivity(
+            Intent(this, MapActivity::class.java)
+                .putExtra(MapActivity.EXTRA_SELECT, id)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 
     /** Pega una imagen de la galería en el centro de la pantalla y la deja elegida para moverla. */
@@ -2475,13 +2634,13 @@ class EditorActivity :
         }
 
         /** Una nota nueva con la hoja y el fondo que se usaron la última vez. */
-        fun createNote(store: NoteStore, prefs: Prefs, folder: String?): Note {
-            val title = SimpleDateFormat("'Nota del' d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-AR")).format(Date())
+        fun createNote(store: NoteStore, prefs: Prefs, folder: String?, title: String? = null, pages: PageLayout? = null): Note {
+            val name = title ?: SimpleDateFormat("'Nota del' d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-AR")).format(Date())
             // Con diseño propio, la nota nueva se lleva una copia; si ya no está en «Mis diseños», cuadrícula.
             var background = prefs.newBackground
             val design = if (background == Background.CUSTOM) prefs.newDesign?.let { File(prefs.designsDir, it) }?.takeIf { it.isFile } else null
             if (background == Background.CUSTOM && design == null) background = Background.GRID
-            val note = store.create(title, background, PageLayout(prefs.newPageSize, prefs.newLandscape), folder, prefs.newPaperColor)
+            val note = store.create(name, background, pages ?: PageLayout(prefs.newPageSize, prefs.newLandscape), folder, prefs.newPaperColor)
             // En el hilo de disco, antes de que el editor cargue la nota (va por el mismo hilo).
             if (design != null) store.io.execute { runCatching { Designs.copyTo(design, store.designFile(note.id)) } }
             return note

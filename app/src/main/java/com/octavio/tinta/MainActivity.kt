@@ -177,6 +177,9 @@ class MainActivity : TintaActivity() {
             }
         }
         findViewById<View>(R.id.settings).setOnClickListener { showSettings() }
+        findViewById<View>(R.id.open_map).setOnClickListener {
+            startActivity(Intent(this, MapActivity::class.java), SideBySide.sameSide(this))
+        }
         searchBox = findViewById(R.id.search)
         searchStatus = findViewById(R.id.search_status)
         searchBox.doAfterTextChanged {

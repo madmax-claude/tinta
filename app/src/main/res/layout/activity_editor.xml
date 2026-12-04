@@ -85,6 +85,71 @@
         android:layout_height="1dp"
         android:background="@color/divider" />
 
+    <!-- Sólo en los nodos del mapa: el título, las palabras clave y los vínculos. -->
+    <LinearLayout
+        android:id="@+id/node_bar"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="10dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/node_map"
+            style="@style/ToolButton"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:padding="10dp"
+            android:contentDescription="@string/node_back_to_map"
+            android:src="@drawable/ic_map" />
+
+        <TextView
+            android:id="@+id/node_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:ellipsize="end"
+            android:maxWidth="320dp"
+            android:singleLine="true"
+            android:textColor="@color/ink"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/node_keywords"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:background="?android:attr/selectableItemBackground"
+            android:ellipsize="end"
+            android:gravity="center_vertical"
+            android:singleLine="true"
+            android:textColor="@color/muted"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/node_links"
+            style="@style/TextButton"
+            android:layout_height="40dp"
+            android:drawableStart="@drawable/ic_link"
+            android:paddingHorizontal="14dp"
+            android:text="@string/node_links"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/node_edit"
+            style="@style/ToolButton"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="4dp"
+            android:padding="10dp"
+            android:contentDescription="@string/map_edit"
+            android:src="@drawable/ic_edit" />
+    </LinearLayout>
+
     <FrameLayout
         android:id="@+id/canvas_box"
         android:layout_width="match_parent"

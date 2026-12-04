@@ -65,6 +65,7 @@ object SideBySide {
         if (status != SplitController.SplitSupportStatus.SPLIT_AVAILABLE) return
         val editor = ComponentName(context, EditorActivity::class.java)
         val list = ComponentName(context, MainActivity::class.java)
+        val map = ComponentName(context, MapActivity::class.java)
         val sideways = attributes(SplitAttributes.LayoutDirection.LOCALE)
         val stacked = attributes(SplitAttributes.LayoutDirection.TOP_TO_BOTTOM)
         val expanded = SplitAttributes.Builder().setSplitType(SplitAttributes.SplitType.SPLIT_TYPE_EXPAND).build()
@@ -74,6 +75,8 @@ object SideBySide {
                 SplitPairFilter(editor, editor, ACTION),
                 // Desde la lista («Abrir al lado»): la lista a un costado y la nota al otro.
                 SplitPairFilter(list, editor, ACTION),
+                // Desde el mapa: el mapa a un costado y el nodo al otro.
+                SplitPairFilter(map, editor, ACTION),
             ),
         )
             .setDefaultSplitAttributes(sideways)
