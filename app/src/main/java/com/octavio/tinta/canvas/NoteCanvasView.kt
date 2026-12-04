@@ -1188,8 +1188,8 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                     if (mode == Mode.LASSO || mode == Mode.CAPTURE) postDelayed(fingerHold, LONG_PRESS_MS)
                 } else {
                     tapPointer = NONE
-                    // Un segundo dedo corta el tirón para agregar hoja (la vista queda donde está).
-                    if (pull > 0f) resetPull()
+                    // Un segundo dedo corta el tirón para agregar hoja: la vista vuelve a su lugar.
+                    if (pull > 0f) dropPull()
                     if (fingers.size == 2 && pages.paged) beginFlip()
                 }
                 rememberFingers(e.eventTime)
@@ -3166,6 +3166,14 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         if (armed && !pullArmed) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         pullArmed = armed
         pullLayer.invalidate()
+    }
+
+    /** Deja de tirar y pone la vista enseguida donde descansa la última hoja (sin animar: empieza otro gesto). */
+    private fun dropPull() {
+        val delta = pullLimit - endOnScreen()
+        resetPull()
+        if (pages.horizontal) camera.set(camera.tx + delta, camera.ty, camera.zoom) else camera.set(camera.tx, camera.ty + delta, camera.zoom)
+        dry.invalidate()
     }
 
     /** Deja de tirar sin mover la vista. */
