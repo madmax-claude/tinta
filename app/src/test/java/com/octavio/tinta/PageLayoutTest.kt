@@ -3,8 +3,10 @@ package com.octavio.tinta
 import com.octavio.tinta.model.Background
 import com.octavio.tinta.model.PageLayout
 import com.octavio.tinta.model.PageSize
+import com.octavio.tinta.model.SmallSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,10 +72,51 @@ class PageLayoutTest {
 
     @Test
     fun aroundExistingWriting() {
-        val p = PageLayout.around(PageSize.LETTER, false, 300f, -20f)
+        val p = PageLayout.around(PageLayout(PageSize.LETTER), 300f, -20f)
         assertEquals(300f - PageLayout.MARGIN, p.left, 0f)
         assertEquals(-20f - PageLayout.MARGIN, p.top, 0f)
-        assertEquals(0f, PageLayout.around(PageSize.A4, false, Float.NaN, Float.NaN).left, 0f)
+        assertEquals(0f, PageLayout.around(PageLayout(PageSize.A4), Float.NaN, Float.NaN).left, 0f)
+        // Una a medida conserva su medida.
+        val c = PageLayout.around(PageLayout.custom(90f, 60f), 10f, 10f)
+        assertEquals(PageSize.CUSTOM, c.size)
+        assertEquals(90f, c.widthMm, 0f)
+        assertEquals(60f, c.heightMm, 0f)
+    }
+
+    @Test
+    fun customSizeIsStoredUprightAndTurned() {
+        val wide = PageLayout.custom(120f, 80f)
+        assertEquals(80f, wide.customWidth, 0f)
+        assertEquals(120f, wide.customHeight, 0f)
+        assertTrue(wide.landscape)
+        assertEquals(120f, wide.widthMm, 0f)
+        assertFalse(PageLayout.custom(50f, 90f).landscape)
+        // Fuera de los límites se lleva al borde.
+        assertEquals(PageLayout.CUSTOM_MAX, PageLayout.custom(5000f, 30f).widthMm, 0f)
+    }
+
+    @Test
+    fun parsesMillimetresWithCommaOrDot() {
+        assertEquals(7.5f * 10, PageLayout.parseMm(" 75 ")!!, 0f)
+        assertEquals(52.5f, PageLayout.parseMm("52,5")!!, 0f)
+        assertEquals(52.5f, PageLayout.parseMm("52.5")!!, 0f)
+        assertNull(PageLayout.parseMm("abc"))
+        assertNull(PageLayout.parseMm("5"))
+        assertNull(PageLayout.parseMm("NaN"))
+    }
+
+    @Test
+    fun smallSheetsAreCustomAndRecognized() {
+        val a7 = SmallSheet.A7.layout(landscape = true)
+        assertEquals(PageSize.CUSTOM, a7.size)
+        assertEquals(SmallSheet.A7, SmallSheet.of(a7))
+        assertTrue(a7.small)
+        // La A6 de los primeros nodos también es la A6.
+        assertEquals(SmallSheet.A6, SmallSheet.of(PageLayout(PageSize.A6, true)))
+        assertTrue(PageLayout(PageSize.A6).small)
+        assertNull(SmallSheet.of(PageLayout.custom(90f, 60f)))
+        assertFalse(PageLayout(PageSize.A5).small)
+        assertFalse(PageLayout().small)
     }
 
     @Test

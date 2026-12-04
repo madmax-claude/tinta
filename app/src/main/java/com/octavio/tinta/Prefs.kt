@@ -7,8 +7,10 @@ import androidx.core.content.edit
 import com.octavio.tinta.canvas.NoteCanvasView
 import com.octavio.tinta.model.Background
 import com.octavio.tinta.model.LassoFilter
+import com.octavio.tinta.model.PageLayout
 import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
+import com.octavio.tinta.model.SmallSheet
 import com.octavio.tinta.storage.Designs
 import java.io.File
 
@@ -155,14 +157,56 @@ class Prefs(context: Context) {
             putBoolean("lassoWidgets", v.widgets)
         }
 
-    /** Hoja y fondo de las notas nuevas: los últimos que se eligieron. */
-    var newPageSize: PageSize
-        get() = PageSize.fromId(p.getInt("pageSize", PageSize.INFINITE.id))
-        set(v) = p.edit { putInt("pageSize", v.id) }
+    /** Dónde quedó la división entre dos mitades del par `tag` (ver [SideBySide]): la parte de la primera. */
+    fun splitRatio(tag: String): Float = p.getFloat("division_$tag", 0.5f)
 
-    var newLandscape: Boolean
-        get() = p.getBoolean("landscape", false)
-        set(v) = p.edit { putBoolean("landscape", v) }
+    fun setSplitRatio(tag: String, ratio: Float) {
+        if (p.getFloat("division_$tag", 0.5f) != ratio) p.edit { putFloat("division_$tag", ratio) }
+    }
+
+    /**
+     * Hoja de las notas nuevas: la última que se eligió (sólo tamaño y orientación). Una a medida va
+     * en claves aparte ("pageCustom"), así una versión vieja sigue con el último tamaño común.
+     */
+    var newPages: PageLayout
+        get() = readPages("page", "pageSize", "landscape") ?: PageLayout()
+        set(v) = writePages("page", "pageSize", "landscape", v)
+
+    /** Hoja de los nodos nuevos del mapa: la última que se eligió en un nodo; si no, A6 apaisada. */
+    var nodePages: PageLayout
+        get() = readPages("node", "nodePageSize", "nodeLandscape") ?: SmallSheet.A6.layout(landscape = true)
+        set(v) = writePages("node", "nodePageSize", "nodeLandscape", v)
+
+    private fun readPages(prefix: String, sizeKey: String, turnKey: String): PageLayout? {
+        if (!p.contains(sizeKey) && !p.getBoolean("${prefix}Custom", false)) return null
+        val landscape = p.getBoolean(turnKey, false)
+        if (p.getBoolean("${prefix}Custom", false)) {
+            val w = p.getFloat("${prefix}CustomW", 0f)
+            val h = p.getFloat("${prefix}CustomH", 0f)
+            if (w >= PageLayout.CUSTOM_MIN && h >= PageLayout.CUSTOM_MIN) {
+                return PageLayout(PageSize.CUSTOM, landscape, customWidth = w, customHeight = h)
+            }
+        }
+        val size = PageSize.fromId(p.getInt(sizeKey, PageSize.INFINITE.id))
+        // Una A6 vieja o un "a medida" sin medida no se dan para una hoja nueva.
+        return when (size) {
+            PageSize.A6 -> SmallSheet.A6.layout(landscape)
+            PageSize.CUSTOM -> null
+            else -> PageLayout(size, landscape)
+        }
+    }
+
+    private fun writePages(prefix: String, sizeKey: String, turnKey: String, v: PageLayout) = p.edit {
+        putBoolean(turnKey, v.landscape)
+        if (v.size == PageSize.CUSTOM) {
+            putBoolean("${prefix}Custom", true)
+            putFloat("${prefix}CustomW", v.customWidth)
+            putFloat("${prefix}CustomH", v.customHeight)
+        } else {
+            putBoolean("${prefix}Custom", false)
+            putInt(sizeKey, v.size.id)
+        }
+    }
 
     var newBackground: Background
         get() = Background.fromId(p.getInt("background", Background.GRID.id))

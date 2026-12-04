@@ -66,7 +66,6 @@ import com.octavio.tinta.model.Keywords
 import com.octavio.tinta.model.MapGraph
 import com.octavio.tinta.model.MapNode
 import com.octavio.tinta.model.PageLayout
-import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
 import com.octavio.tinta.model.Solid
 import com.octavio.tinta.model.SolidKind
@@ -243,6 +242,7 @@ class EditorActivity :
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_editor)
+        SideBySide.watch(this)
         findViewById<View>(R.id.root).padForSystemBars { prefs.fullscreen }
         store = NoteStore.get(this)
         prefs = Prefs(this)
@@ -736,9 +736,10 @@ class EditorActivity :
         updateNodeBar()
         pageThumbs.clear()
         updatePageStrip(snapshot = true)
-        // Una nota con hojas recién creada empieza con la primera hoja al ancho de la pantalla.
+        // Una nota con hojas recién creada empieza con la primera hoja al ancho de la pantalla (una
+        // chica, entera).
         if (n.pages.paged && n.viewport.x == 0f && n.viewport.y == 0f && n.strokes.isEmpty() && n.images.isEmpty()) {
-            // Un nodo del mapa es una ficha: entera a la vista.
+            // Un nodo del mapa es una ficha: entera a la vista, aunque se le haya puesto una hoja grande.
             if (store.map.isNode(n.id)) canvas.post { canvas.fitWholePage() } else canvas.post { canvas.fitToContent() }
         }
         // Una nota grande puede abrir con la foto guardada y armar las mallas recién al escribir o al acercar.
@@ -2237,7 +2238,7 @@ class EditorActivity :
         val n = note ?: return
         Popups.sheet(
             this, anchor, n.pages, n.background, isDark, n.paperColor,
-            onFormat = { size, landscape -> setFormat(size, landscape) },
+            onFormat = { format, remember -> setFormat(format, remember) },
             onPaperColor = { c ->
                 n.paperColor = c
                 canvas.paperColor = c
@@ -2329,27 +2330,33 @@ class EditorActivity :
     }
 
     /**
-     * Cambia el tamaño de hoja. Al pasar de infinita a hojas, la primera hoja empieza un poco antes
-     * de lo escrito; entre tamaños de hoja se queda donde estaba.
+     * Cambia el tamaño de hoja (el de `format`, con su medida si es a medida). Al pasar de infinita a
+     * hojas, la primera hoja empieza un poco antes de lo escrito; entre tamaños de hoja se queda donde
+     * estaba. Con `remember`, las notas nuevas (o los nodos nuevos, si es un nodo) salen así.
      */
-    private fun setFormat(size: PageSize, landscape: Boolean) {
+    private fun setFormat(format: PageLayout, remember: Boolean) {
         val n = note ?: return
         canvas.clearSelection()
         val old = n.pages
         n.pages = when {
-            size == PageSize.INFINITE -> PageLayout(left = old.left, top = old.top)
-            old.paged -> old.copy(size = size, landscape = landscape)
+            !format.paged -> PageLayout(left = old.left, top = old.top)
+            old.paged -> old.withFormat(format)
             else -> Render.bounds(n.strokes, n.images, n.texts, n.widgets).let { b ->
-                PageLayout.around(size, landscape, b?.left ?: Float.NaN, b?.top ?: Float.NaN)
+                PageLayout.around(format, b?.left ?: Float.NaN, b?.top ?: Float.NaN)
             }
         }
         canvas.pages = n.pages
         canvas.fitToContent()
         pageThumbs.clear()
         updatePageStrip(snapshot = true)
-        if (size != PageSize.CUSTOM) {
-            prefs.newPageSize = size
-            prefs.newLandscape = landscape
+        if (remember) {
+            val chosen = PageLayout.around(format, Float.NaN, Float.NaN)
+            if (store.map.isNode(n.id)) {
+                // Un nodo no vuelve a infinita por defecto: los nodos son fichas.
+                if (chosen.paged) prefs.nodePages = chosen
+            } else {
+                prefs.newPages = chosen
+            }
         }
         changed(redraw = false)
     }
@@ -2481,6 +2488,7 @@ class EditorActivity :
                     v.noteId?.let(::showNode)
                     true
                 }
+                Fonts.apply(menu, prefs.font)
                 show()
             }
         }
@@ -2492,7 +2500,7 @@ class EditorActivity :
             val nodeTitles = nodes.map { Keywords.key(it.title) }.toSet()
             val names = g.vertices.map { it.label }
             NodeDialog.show(this, "Crear «$title»", title, "", names, { it in nodeTitles }, "Crear y escribir") { t, words ->
-                val created = createNote(store, prefs, null, title = t, pages = PageLayout(PageSize.A6, landscape = true))
+                val created = createNote(store, prefs, null, title = t, pages = prefs.nodePages)
                 store.map.setKeywords(created.id, words)
                 titles[created.id] = t
                 showNode(created.id)
@@ -2651,7 +2659,7 @@ class EditorActivity :
             var background = prefs.newBackground
             val design = if (background == Background.CUSTOM) prefs.newDesign?.let { File(prefs.designsDir, it) }?.takeIf { it.isFile } else null
             if (background == Background.CUSTOM && design == null) background = Background.GRID
-            val note = store.create(name, background, pages ?: PageLayout(prefs.newPageSize, prefs.newLandscape), folder, prefs.newPaperColor)
+            val note = store.create(name, background, pages ?: prefs.newPages, folder, prefs.newPaperColor)
             // En el hilo de disco, antes de que el editor cargue la nota (va por el mismo hilo).
             if (design != null) store.io.execute { runCatching { Designs.copyTo(design, store.designFile(note.id)) } }
             return note

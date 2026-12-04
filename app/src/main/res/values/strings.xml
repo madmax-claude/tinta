@@ -145,4 +145,11 @@
     <string name="node_no_keywords">Sin palabras clave: tocá para agregar</string>
     <string name="node_loose">Sin palabras clave: queda suelto en el mapa.</string>
     <string name="node_repeated">Ya hay un nodo que se llama así: los dos van a recibir los mismos vínculos.</string>
+    <string name="sheet_custom_title">Hoja a medida</string>
+    <string name="sheet_custom_size">A medida\n%1$s × %2$s mm</string>
+    <string name="sheet_width">Ancho</string>
+    <string name="sheet_times" translatable="false">×</string>
+    <string name="sheet_mm">mm</string>
+    <string name="sheet_height">Alto</string>
+    <string name="sheet_custom_hint">Ancho y alto como se ve la hoja, entre %1$d y %2$d mm. Más ancha que alta queda apaisada.</string>
 </resources>

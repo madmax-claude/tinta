@@ -2,18 +2,22 @@ package com.octavio.tinta.ui
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -28,7 +32,6 @@ import com.octavio.tinta.R
 import com.octavio.tinta.canvas.Paper
 import com.octavio.tinta.dp
 import com.octavio.tinta.export.Render
-import com.octavio.tinta.tip
 import com.octavio.tinta.model.Appearance
 import com.octavio.tinta.model.Background
 import com.octavio.tinta.model.Dash
@@ -37,8 +40,10 @@ import com.octavio.tinta.model.PageLayout
 import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
 import com.octavio.tinta.model.Sensitivity
+import com.octavio.tinta.model.SmallSheet
 import com.octavio.tinta.model.Tool
 import com.octavio.tinta.storage.Designs
+import com.octavio.tinta.tip
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -439,7 +444,9 @@ object Popups {
 
     /**
      * Tamaño de hoja (o nota infinita), orientación y fondo, con una muestra de cada uno. El tamaño
-     * y la orientación se aplican sin cerrar; el fondo cierra.
+     * y la orientación se aplican sin cerrar; el fondo cierra. `onFormat` recibe el tamaño (con su
+     * medida si es a medida) y si las notas nuevas tienen que salir así (no al dar vuelta la hoja de un
+     * PDF, que no se eligió).
      */
     fun sheet(
         activity: Activity,
@@ -448,7 +455,7 @@ object Popups {
         currentBackground: Background,
         dark: Boolean,
         paperColor: Int?,
-        onFormat: (PageSize, Boolean) -> Unit,
+        onFormat: (format: PageLayout, remember: Boolean) -> Unit,
         onPaperColor: (Int?) -> Unit,
         onBackground: (Background) -> Unit,
         designs: DesignChoices,
@@ -456,23 +463,29 @@ object Popups {
         val c: Context = activity
         val box = column(c)
         lateinit var popup: PopupWindow
-        var size = current.size
-        var landscape = current.landscape
+        // Sólo el tamaño y la orientación (lo demás de la nota no viaja en `onFormat`).
+        var format = PageLayout.around(current, Float.NaN, Float.NaN)
+        // Se eligió a medida en esta ventanita: dar vuelta la hoja también queda para las nuevas.
+        var chosenHere = false
 
         box.addView(label(c, "Tamaño de la hoja", 15f))
         val sizes = GridLayout(c).apply { columnCount = 4 }
         box.addView(sizes, topMargin(c, 8f))
-        // "Del PDF" sólo en las notas que vienen de un PDF.
-        val offered = PageSize.entries.filter { it != PageSize.CUSTOM || current.size == PageSize.CUSTOM }
-        val sizeCells = offered.associateWith { ps ->
+        // Las comunes, las chicas (guardadas a medida) y a medida.
+        val offered: List<SheetChoice> =
+            listOf(PageSize.INFINITE, PageSize.A4, PageSize.A5).map { SheetChoice.Standard(it) } +
+                SmallSheet.entries.map { SheetChoice.Small(it) } +
+                listOf(PageSize.A3, PageSize.B5, PageSize.LETTER, PageSize.LEGAL).map { SheetChoice.Standard(it) } +
+                SheetChoice.Custom
+        val sizeCells = offered.associateWith { choice ->
             LinearLayout(c).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 background = c.getDrawable(R.drawable.bg_tool)
                 val p = c.dp(6f).toInt()
                 setPadding(p, p, p, p)
-                addView(PageShape(c, ps, dark, current.customWidth, current.customHeight), LinearLayout.LayoutParams(c.dp(104f).toInt(), c.dp(52f).toInt()))
-                addView(label(c, ps.label, 12f).apply { gravity = Gravity.CENTER })
+                addView(PageShape(c, dark), LinearLayout.LayoutParams(c.dp(104f).toInt(), c.dp(52f).toInt()))
+                addView(label(c, choice.label, 12f).apply { gravity = Gravity.CENTER })
             }.also { sizes.addView(it, GridLayout.LayoutParams().apply { width = c.dp(122f).toInt() }) }
         }
         val turn = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
@@ -483,29 +496,61 @@ object Popups {
         box.addView(turn, topMargin(c, 8f))
 
         fun refresh() {
-            for ((ps, v) in sizeCells) {
-                v.isSelected = ps == size
-                (v.getChildAt(0) as PageShape).landscape = landscape
+            for ((choice, v) in sizeCells) {
+                v.isSelected = choice.matches(format)
+                val shape = v.getChildAt(0) as PageShape
+                val text = v.getChildAt(1) as TextView
+                when (choice) {
+                    is SheetChoice.Standard -> shape.show(choice.size == PageSize.INFINITE, choice.size.widthMm, choice.size.heightMm, format.landscape)
+                    is SheetChoice.Small -> shape.show(false, choice.sheet.widthMm, choice.sheet.heightMm, format.landscape)
+                    SheetChoice.Custom -> if (choice.matches(format)) {
+                        shape.show(false, format.customWidth, format.customHeight, format.landscape)
+                        text.text = c.getString(R.string.sheet_custom_size, mmText(format.widthMm), mmText(format.heightMm))
+                    } else {
+                        shape.showUnknown()
+                        text.text = choice.label
+                    }
+                }
             }
-            portrait.isSelected = !landscape
-            wide.isSelected = landscape
-            turn.alpha = if (size == PageSize.INFINITE) 0.35f else 1f
-            portrait.isEnabled = size != PageSize.INFINITE
-            wide.isEnabled = size != PageSize.INFINITE
+            portrait.isSelected = !format.landscape
+            wide.isSelected = format.landscape
+            turn.alpha = if (!format.paged) 0.35f else 1f
+            portrait.isEnabled = format.paged
+            wide.isEnabled = format.paged
         }
-        for ((ps, v) in sizeCells) {
+        for ((choice, v) in sizeCells) {
             v.setOnClickListener {
-                if (ps == size) return@setOnClickListener
-                size = ps
-                onFormat(size, landscape)
+                when (choice) {
+                    is SheetChoice.Standard -> {
+                        if (choice.matches(format)) return@setOnClickListener
+                        format = PageLayout(choice.size, format.landscape)
+                    }
+                    is SheetChoice.Small -> {
+                        if (choice.matches(format)) return@setOnClickListener
+                        format = choice.sheet.layout(format.landscape)
+                    }
+                    // Aunque ya esté elegida: vuelve a preguntar la medida.
+                    SheetChoice.Custom -> {
+                        val (w, h) = if (format.paged) format.widthMm to format.heightMm else 100f to 100f
+                        customSize(activity, w, h) { picked ->
+                            format = picked
+                            chosenHere = true
+                            onFormat(format, true)
+                            refresh()
+                        }
+                        return@setOnClickListener
+                    }
+                }
+                onFormat(format, true)
                 refresh()
             }
         }
         for ((v, value) in listOf(portrait to false, wide to true)) {
             v.setOnClickListener {
-                if (value == landscape) return@setOnClickListener
-                landscape = value
-                onFormat(size, landscape)
+                if (value == format.landscape || !format.paged) return@setOnClickListener
+                format = format.copy(landscape = value)
+                val foreign = format.size == PageSize.CUSTOM && SmallSheet.of(format) == null && !chosenHere
+                onFormat(format, !foreign)
                 refresh()
             }
         }
@@ -1403,25 +1448,40 @@ private class DesignSample(context: Context, file: File, private val dark: Boole
     }
 }
 
-/** Muestra de un tamaño de hoja: un rectángulo con sus proporciones (todos a la misma escala); la infinita, un ∞. */
+/**
+ * Muestra de un tamaño de hoja: un rectángulo con sus proporciones (todos a la misma escala); la
+ * infinita, un ∞; a medida sin medida todavía, un rectángulo punteado.
+ */
 @SuppressLint("ViewConstructor")
-private class PageShape(
-    context: Context,
-    private val size: PageSize,
-    private val dark: Boolean,
-    private val customWidth: Float,
-    private val customHeight: Float,
-) : View(context) {
-    var landscape = false
-        set(value) {
-            field = value
-            invalidate()
-        }
+private class PageShape(context: Context, dark: Boolean) : View(context) {
+    private var infinite = false
+    private var unknown = false
+    private var widthMm = 0f
+    private var heightMm = 0f
+
+    /** `widthMm` × `heightMm` parada; `landscape` la da vuelta. */
+    fun show(infinite: Boolean, widthMm: Float, heightMm: Float, landscape: Boolean) {
+        this.infinite = infinite
+        unknown = false
+        this.widthMm = if (landscape) heightMm else widthMm
+        this.heightMm = if (landscape) widthMm else heightMm
+        invalidate()
+    }
+
+    fun showUnknown() {
+        infinite = false
+        unknown = true
+        invalidate()
+    }
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) Paper.DARK else Paper.COLOR }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = context.dp(1f)
         color = context.getColor(R.color.muted)
+    }
+    private val dashed = Paint(edge).apply {
+        pathEffect = android.graphics.DashPathEffect(floatArrayOf(context.dp(4f), context.dp(3f)), 0f)
     }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -1430,21 +1490,121 @@ private class PageShape(
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (size == PageSize.INFINITE) {
+        if (infinite) {
             canvas.drawText("∞", width / 2f, height / 2f - (text.ascent() + text.descent()) / 2, text)
             return
         }
-        val baseW = if (size == PageSize.CUSTOM) customWidth else size.widthMm
-        val baseH = if (size == PageSize.CUSTOM) customHeight else size.heightMm
-        val w = if (landscape) baseH else baseW
-        val h = if (landscape) baseW else baseH
-        // La más grande, la A3, ocupa todo el alto.
-        val s = height * 0.92f / PageSize.A3.heightMm
-        val l = (width - w * s) / 2
-        val t = (height - h * s) / 2
-        canvas.drawRect(l, t, l + w * s, t + h * s, fill)
-        canvas.drawRect(l, t, l + w * s, t + h * s, edge)
+        if (unknown) {
+            val w = width * 0.42f
+            val h = height * 0.62f
+            canvas.drawRect((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2, dashed)
+            return
+        }
+        // La A3 ocupa todo el alto; una a medida más grande, también.
+        val s = height * 0.92f / maxOf(PageSize.A3.heightMm, widthMm * height / width, heightMm)
+        // Las muy chicas se ven igual (al menos 4 dp).
+        val w = (widthMm * s).coerceAtLeast(context.dp(4f))
+        val h = (heightMm * s).coerceAtLeast(context.dp(4f))
+        val l = (width - w) / 2
+        val t = (height - h) / 2
+        canvas.drawRect(l, t, l + w, t + h, fill)
+        canvas.drawRect(l, t, l + w, t + h, edge)
     }
+}
+
+/** Lo que se puede elegir como tamaño de hoja en [Popups.sheet]. */
+private sealed class SheetChoice(val label: String) {
+    abstract fun matches(p: PageLayout): Boolean
+
+    class Standard(val size: PageSize) : SheetChoice(size.label) {
+        override fun matches(p: PageLayout) = p.size == size
+    }
+
+    class Small(val sheet: SmallSheet) : SheetChoice(sheet.label) {
+        override fun matches(p: PageLayout) = SmallSheet.of(p) == sheet
+    }
+
+    data object Custom : SheetChoice(PageSize.CUSTOM.label) {
+        override fun matches(p: PageLayout) = p.size == PageSize.CUSTOM && SmallSheet.of(p) == null
+    }
+}
+
+/** Una medida en mm para mostrar: sin decimales si es entera, si no con uno ("52,5"). */
+private fun mmText(v: Float): String {
+    val r = Math.round(v * 10) / 10f
+    return if (r % 1f == 0f) r.toInt().toString() else String.format(java.util.Locale.forLanguageTag("es-AR"), "%.1f", r)
+}
+
+/**
+ * Pide el ancho y el alto de una hoja a medida, en mm, como se ve (más ancha que alta = apaisada).
+ * Acepta coma o punto. No se cierra con una medida fuera de los límites.
+ */
+private fun customSize(activity: Activity, widthMm: Float, heightMm: Float, onOk: (PageLayout) -> Unit) {
+    val c = activity
+    fun field(value: Float, hintText: String) = EditText(c).apply {
+        setText(mmText(value))
+        hint = hintText
+        // El teclado en español da coma: se aceptan las dos, con el teclado de números.
+        keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789,.")
+        setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        isSingleLine = true
+        setSelectAllOnFocus(true)
+        textSize = 20f
+        gravity = Gravity.CENTER
+    }
+    val w = field(widthMm, c.getString(R.string.sheet_width))
+    val h = field(heightMm, c.getString(R.string.sheet_height))
+    val row = LinearLayout(c).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(w, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(TextView(c).apply {
+            setText(R.string.sheet_times)
+            textSize = 20f
+            setPadding(c.dp(12f).toInt(), 0, c.dp(12f).toInt(), 0)
+        })
+        addView(h, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addView(TextView(c).apply {
+            setText(R.string.sheet_mm)
+            textSize = 16f
+            setPadding(c.dp(10f).toInt(), 0, 0, 0)
+        })
+    }
+    val note = TextView(c).apply {
+        text = c.getString(R.string.sheet_custom_hint, PageLayout.CUSTOM_MIN.toInt(), PageLayout.CUSTOM_MAX.toInt())
+        textSize = 13f
+        setTextColor(c.getColor(R.color.muted))
+        setPadding(0, c.dp(8f).toInt(), 0, 0)
+    }
+    val box = LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL
+        val pad = c.dp(22f).toInt()
+        setPadding(pad, pad / 2, pad, 0)
+        addView(row)
+        addView(note)
+    }
+    Fonts.apply(box, com.octavio.tinta.Prefs(c).font)
+    val dialog = AlertDialog.Builder(c)
+        .setTitle(R.string.sheet_custom_title)
+        .setView(box)
+        .setPositiveButton(R.string.ok, null)
+        .setNegativeButton(R.string.cancel, null)
+        .show()
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+        val wv = PageLayout.parseMm(w.text.toString())
+        val hv = PageLayout.parseMm(h.text.toString())
+        if (wv == null) w.error = note.text
+        if (hv == null) h.error = note.text
+        if (wv == null || hv == null) return@setOnClickListener
+        dialog.dismiss()
+        onOk(PageLayout.custom(wv, hv))
+    }
+    h.imeOptions = EditorInfo.IME_ACTION_DONE
+    h.setOnEditorActionListener { _, _, _ ->
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        true
+    }
+    w.requestFocus()
 }
 
 /** Una muestra del tipo de línea, con el patrón y el color del lápiz. */

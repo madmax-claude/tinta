@@ -78,6 +78,14 @@ class GraphView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         invalidate()
     }
 
+    /** La letra de los nombres: la de la interfaz ([Fonts]). También el contorno, para que calce. */
+    fun setFont(face: Typeface) {
+        if (labelPaint.typeface == face) return
+        labelPaint.typeface = face
+        haloPaint.typeface = face
+        invalidate()
+    }
+
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND

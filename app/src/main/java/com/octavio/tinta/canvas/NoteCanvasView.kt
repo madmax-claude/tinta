@@ -672,8 +672,17 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         if (width > 0) recenter(v) else post { recenter(v) }
     }
 
-    /** Si la vista se guardó en una ventana de otro tamaño, se mira el mismo centro. */
+    /**
+     * Si la vista se guardó en una ventana de otro tamaño, se mira el mismo centro. Una hoja chica que
+     * se veía entera se vuelve a ver entera (en una mitad angosta no quedaría cortada).
+     */
     private fun recenter(v: Viewport) {
+        val resized = v.width > 0f && v.height > 0f && (abs(v.width - width) > 1f || abs(v.height - height) > 1f)
+        if (resized && pages.small && fitsWhole(v.zoom * density, v.width, v.height)) {
+            wholePage(pages.pageOf(camera.toWorldX(v.width / 2f), camera.toWorldY(v.height / 2f)).coerceIn(0, pageCount - 1))
+            listener?.onViewportChanged()
+            return
+        }
         if (v.width > 0f && v.height > 0f) {
             camera.set(camera.tx + (width - v.width) / 2f, camera.ty + (height - v.height) / 2f, camera.zoom)
         }
@@ -717,7 +726,10 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
         if (oldw == 0 || oldh == 0) return
         val wasPageWidth = pages.paged && abs(pages.width * camera.scale + 24 * density - oldw) < 0.02f * oldw
-        if (wasPageWidth) {
+        // Una hoja chica que se veía entera (al correr la división de las dos mitades) se vuelve a encuadrar.
+        if (pages.small && fitsWhole(camera.scale, oldw.toFloat(), oldh.toFloat())) {
+            wholePage(pages.pageOf(camera.toWorldX(oldw / 2f), camera.toWorldY(oldh / 2f)).coerceIn(0, pageCount - 1))
+        } else if (wasPageWidth) {
             val anchor = sheetLeft(oldw / 2f, oldh / 2f)
             val centerY = camera.toWorldY(oldh / 2f)
             val zoom = (w - 24 * density) / (pages.width * density)
@@ -799,7 +811,9 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     fun fitToContent(animate: Boolean = false) {
         moveCamera(animate) {
             if (width == 0 || height == 0) return
-            if (pages.paged) {
+            if (pages.small) {
+                wholePage(currentPage())
+            } else if (pages.paged) {
                 fitPage()
             } else {
                 val b = contentBounds()
@@ -822,13 +836,22 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     /** La primera hoja entera en pantalla (la ficha de un nodo del mapa). */
     fun fitWholePage() {
         if (width == 0 || height == 0 || !pages.paged) return
+        wholePage(0)
+        dry.invalidate()
+        listener?.onViewportChanged()
+    }
+
+    /** Con la escala `scale` (px por unidad del mundo), una hoja entra entera en `w` × `h`. */
+    private fun fitsWhole(scale: Float, w: Float, h: Float): Boolean =
+        pages.paged && pages.width * scale + 24 * density <= w * 1.02f && pages.height * scale + 24 * density <= h * 1.02f
+
+    /** La hoja `k` entera en pantalla, centrada (las hojas chicas no se ponen al ancho). */
+    private fun wholePage(k: Int) {
         val pad = 12 * density
         val zoom = min((width - 2 * pad) / (pages.width * density), (height - 2 * pad) / (pages.height * density))
             .coerceIn(Camera.MIN_ZOOM, Camera.MAX_ZOOM)
         val scale = zoom * density
-        camera.set((width - pages.width * scale) / 2 - pages.pageLeft(0) * scale, (height - pages.height * scale) / 2 - pages.pageTop(0) * scale, zoom)
-        dry.invalidate()
-        listener?.onViewportChanged()
+        camera.set((width - pages.width * scale) / 2 - pages.pageLeft(k) * scale, (height - pages.height * scale) / 2 - pages.pageTop(k) * scale, zoom)
     }
 
     private fun fitPage() {

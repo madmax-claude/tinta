@@ -137,6 +137,7 @@ class MainActivity : TintaActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        SideBySide.watch(this)
         findViewById<View>(R.id.root).padForSystemBars()
         store = NoteStore.get(this)
         prefs = Prefs(this)

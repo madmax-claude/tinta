@@ -6,9 +6,11 @@ import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
@@ -18,8 +20,6 @@ import com.octavio.tinta.model.Keywords
 import com.octavio.tinta.model.MapGraph
 import com.octavio.tinta.model.MapNode
 import com.octavio.tinta.model.NoteInfo
-import com.octavio.tinta.model.PageLayout
-import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.storage.NoteStore
 import com.octavio.tinta.ui.Chrome
 import com.octavio.tinta.ui.Fonts
@@ -58,6 +58,7 @@ class MapActivity : TintaActivity(), GraphView.Listener {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_map)
+        SideBySide.watch(this)
         findViewById<View>(R.id.root).padForSystemBars()
         store = NoteStore.get(this)
         prefs = Prefs(this)
@@ -72,6 +73,10 @@ class MapActivity : TintaActivity(), GraphView.Listener {
             setOnClickListener { graphView.fit(animate = true) }
         }
         findViewById<View>(R.id.map_new).setOnClickListener { newNode() }
+        // Al lado de una nota, con la división corrida, el mapa puede quedar angosto.
+        findViewById<View>(R.id.root).addOnLayoutChangeListener { v, l, _, r, _, ol, _, or_, _ ->
+            if (r - l != or_ - ol) v.post { fitWidth(r - l) }
+        }
         findViewById<View>(R.id.card_open).setOnClickListener { selectedId()?.let { openNode(it, beside = false) } ?: createSelectedGhost() }
         findViewById<View>(R.id.card_beside).setOnClickListener { selectedId()?.let { openNode(it, beside = true) } }
         findViewById<View>(R.id.card_edit).apply {
@@ -102,6 +107,26 @@ class MapActivity : TintaActivity(), GraphView.Listener {
         pickAfterLoad = intent.getStringExtra(EXTRA_SELECT)
     }
 
+    /**
+     * Angosto (la división corrida hacia el mapa): sin el título, «Nodo nuevo» sólo con el «+», la
+     * búsqueda ocupa lo que queda y la ficha no pasa del ancho.
+     */
+    private fun fitWidth(widthPx: Int) {
+        if (widthPx <= 0) return
+        val narrow = widthPx < dp(NARROW_DP)
+        val title = findViewById<TextView>(R.id.map_title)
+        val add = findViewById<Button>(R.id.map_new)
+        title.visibility = if (narrow) View.GONE else View.VISIBLE
+        add.text = if (narrow) "" else getString(R.string.map_new_node)
+        add.contentDescription = getString(R.string.map_new_node)
+        (search.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (narrow) 0 else dp(SEARCH_DP).toInt()
+            weight = if (narrow) 1f else 0f
+        }
+        search.requestLayout()
+        card.layoutParams = card.layoutParams.apply { width = minOf(dp(CARD_DP), widthPx - dp(32f)).toInt() }
+    }
+
     override fun onStart() {
         super.onStart()
         visible = java.lang.ref.WeakReference(this)
@@ -119,6 +144,9 @@ class MapActivity : TintaActivity(), GraphView.Listener {
 
     override fun onResume() {
         super.onResume()
+        // La letra puede haber cambiado mientras el mapa estaba atrás.
+        Fonts.apply(window.decorView, prefs.font)
+        graphView.setFont(Fonts.typeface(prefs.font))
         load()
     }
 
@@ -308,6 +336,7 @@ class MapActivity : TintaActivity(), GraphView.Listener {
                 menu.add(R.string.map_edit).setOnMenuItemClickListener { editNode(id); true }
                 menu.add("Borrar el nodo").setOnMenuItemClickListener { deleteNode(id, v.label); true }
             }
+            Fonts.apply(menu, prefs.font)
             show()
         }
     }
@@ -327,7 +356,7 @@ class MapActivity : TintaActivity(), GraphView.Listener {
     }
 
     private fun createNode(title: String, words: String) {
-        val note = EditorActivity.createNote(store, prefs, null, title = title, pages = PageLayout(PageSize.A6, landscape = true))
+        val note = EditorActivity.createNote(store, prefs, null, title = title, pages = prefs.nodePages)
         store.map.setKeywords(note.id, words)
         // Sin vecinos que ya estén en el mapa, aparece donde se estaba mirando.
         val keys = Keywords.split(words).map(Keywords::key)
@@ -429,6 +458,11 @@ class MapActivity : TintaActivity(), GraphView.Listener {
 
     companion object {
         /** El nodo a elegir al abrir el mapa. */
+        /** Más angosto que esto, la barra de arriba se achica (ver fitWidth). */
+        private const val NARROW_DP = 600f
+        private const val SEARCH_DP = 240f
+        private const val CARD_DP = 340f
+
         const val EXTRA_SELECT = "elegir"
 
         /** El mapa, mientras se ve (para que un nodo abierto al lado lo pueda mover). */
