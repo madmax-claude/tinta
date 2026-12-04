@@ -532,14 +532,14 @@ class MainActivity : TintaActivity() {
             setTextColor(getColor(R.color.ink))
             setPadding(0, dp(20f).toInt(), 0, 0)
         })
-        fun colorRow(title: String, original: Int, current: Int?, save: (Int?) -> Unit) {
+        fun colorRow(title: String, original: Int, current: Int?, palette: List<Int> = com.octavio.tinta.ui.Chrome.COLORS, save: (Int?) -> Unit) {
             box.addView(TextView(this).apply {
                 text = title
                 textSize = 13f
                 setTextColor(getColor(R.color.muted))
                 setPadding(0, dp(10f).toInt(), 0, dp(2f).toInt())
             })
-            box.addView(Popups.colorChoices(this, original, com.octavio.tinta.ui.Chrome.COLORS, current, columns = 8, onPick = save))
+            box.addView(Popups.colorChoices(this, original, palette, current, columns = 8, onPick = save))
         }
         colorRow(getString(R.string.color_top_bar), getColor(R.color.chrome), prefs.topBarColor) { prefs.topBarColor = it }
         colorRow(getString(R.string.color_tools), getColor(R.color.toolbar), prefs.toolsColor) { prefs.toolsColor = it }
@@ -641,6 +641,9 @@ class MainActivity : TintaActivity() {
             },
         ) { refreshMenuRow = it }
         colorRow(getString(R.string.color_list), getColor(R.color.chrome), prefs.listColor) { prefs.listColor = it }
+        // El mapa de nodos: su fondo y el color de los nodos.
+        colorRow(getString(R.string.color_map), prefs.listColor ?: getColor(R.color.chrome), prefs.mapColor) { prefs.mapColor = it }
+        colorRow(getString(R.string.color_nodes), getColor(R.color.accent), prefs.nodeColor, com.octavio.tinta.model.Tool.INK_COLORS.toList()) { prefs.nodeColor = it }
         imageRow(
             getString(R.string.list_image),
             getString(R.string.list_image_hint),

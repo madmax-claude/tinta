@@ -25,15 +25,15 @@ class PageLayoutTest {
     }
 
     @Test
-    fun pagesGrowWithContentAndKeepOneBlank() {
+    fun pagesGrowWithContentWithoutAnExtraBlank() {
         val p = PageLayout(PageSize.A5, top = 100f)
         assertEquals(1, p.count(Float.NaN))
         assertEquals(1, p.used(Float.NaN))
-        assertEquals(2, p.count(150f)) // escrito en la primera: se ve una en blanco más
+        assertEquals(1, p.count(150f)) // escrito en la primera: no aparece otra sola
         assertEquals(1, p.used(150f))
         val third = p.pageTop(2) + 10f
         assertEquals(2, p.pageAt(third))
-        assertEquals(4, p.count(third))
+        assertEquals(3, p.count(third))
         assertEquals(3, p.used(third))
         // Entre dos hojas cuenta la de arriba.
         assertEquals(0, p.pageAt(p.pageTop(1) - PageLayout.GAP / 2))
@@ -46,7 +46,7 @@ class PageLayoutTest {
         assertEquals(5, p.used(Float.NaN)) // se exportan también
         // Si lo escrito llega más lejos, manda lo escrito.
         val far = p.pageTop(6) + 10f
-        assertEquals(8, p.count(far))
+        assertEquals(7, p.count(far))
         assertEquals(7, p.used(far))
     }
 
@@ -62,7 +62,7 @@ class PageLayoutTest {
         // El hueco entre dos hojas cuenta para la de la izquierda.
         assertEquals(0, p.pageOf(p.pageLeft(1) - PageLayout.GAP / 2, p.top))
         val far = p.pageLeft(2) + 10f
-        assertEquals(4, p.count(far))
+        assertEquals(3, p.count(far))
         assertEquals(3, p.used(far))
         // En vertical el eje sigue siendo la altura: la x no cambia de hoja.
         val down = PageLayout(PageSize.A5, top = 100f)

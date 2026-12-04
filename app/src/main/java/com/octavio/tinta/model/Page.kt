@@ -101,11 +101,10 @@ data class PageLayout(
 
     /**
      * Cuántas hojas mostrar con lo escrito hasta `contentEnd` (NaN si no hay nada): hasta la
-     * última usada, más una en blanco para seguir escribiendo, y al menos las agregadas a mano.
-     * `contentEnd` es el borde lejano sobre el eje de las hojas.
+     * última usada y al menos las agregadas a mano. No se agrega una en blanco sola: se agrega
+     * tirando más allá de la última (o desde Hojas). `contentEnd` es el borde lejano sobre el eje.
      */
-    fun count(contentEnd: Float): Int =
-        max(minPages, if (contentEnd.isNaN()) 1 else max(1, pageAt(contentEnd) + 2))
+    fun count(contentEnd: Float): Int = used(contentEnd)
 
     /** Hojas para exportar: hasta la última escrita (al menos una) y las agregadas a mano. */
     fun used(contentEnd: Float): Int =

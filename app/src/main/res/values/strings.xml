@@ -56,6 +56,8 @@
     <string name="color_tab">Pestaña elegida</string>
     <string name="color_menu">Menú principal: barra de carpetas</string>
     <string name="color_list">Menú principal: fondo de la lista de notas</string>
+    <string name="color_map">Mapa: fondo</string>
+    <string name="color_nodes">Mapa: nodos</string>
     <string name="menu_image">Imagen de la barra de carpetas</string>
     <string name="menu_image_hint">Detrás de las carpetas. Bajá la opacidad si no se leen los nombres.</string>
     <string name="list_image">Imagen del fondo de la lista</string>
@@ -152,4 +154,6 @@
     <string name="sheet_mm">mm</string>
     <string name="sheet_height">Alto</string>
     <string name="sheet_custom_hint">Ancho y alto como se ve la hoja, entre %1$d y %2$d mm. Más ancha que alta queda apaisada.</string>
+    <string name="pull_add_more">Seguí deslizando para agregar una hoja</string>
+    <string name="pull_add_ready">Soltá para agregar una hoja</string>
 </resources>

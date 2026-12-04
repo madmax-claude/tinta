@@ -70,6 +70,16 @@ class Prefs(context: Context) {
         get() = p.getInt("listColor", 0).takeIf { it != 0 }
         set(v) = p.edit { putInt("listColor", v ?: 0) }
 
+    /** Fondo del mapa de nodos; null: el de la lista de notas. */
+    var mapColor: Int?
+        get() = p.getInt("mapColor", 0).takeIf { it != 0 }
+        set(v) = p.edit { putInt("mapColor", v ?: 0) }
+
+    /** Color de los nodos del mapa (y de sus vínculos al elegir uno); null: el de la app. */
+    var nodeColor: Int?
+        get() = p.getInt("nodeColor", 0).takeIf { it != 0 }
+        set(v) = p.edit { putInt("nodeColor", v ?: 0) }
+
     /**
      * Imagen de la barra de carpetas y del fondo de la lista. El número es 0 si no hay imagen;
      * cambia al elegir otra, para que la pantalla se vuelva a armar. La opacidad va de 0 a 100.
@@ -103,7 +113,7 @@ class Prefs(context: Context) {
     /** Todo lo de Configuración que cambia cómo se arma la pantalla (si cambia, se vuelve a armar). */
     val look: String
         get() = "$helpMessages/$topBarColor/$toolsColor/$tabColor/$menuColor/$listColor/" +
-            "$menuImage/$menuImageAlpha/$listImage/$listImageAlpha/$font"
+            "$menuImage/$menuImageAlpha/$listImage/$listImageAlpha/$font/$mapColor/$nodeColor"
 
     /** Mostrar los mensajes de ayuda ([Help]). */
     var helpMessages: Boolean

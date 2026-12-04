@@ -361,6 +361,9 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     /** Capa transparente: sólo el círculo. Encima de la tinta y debajo del trazo en curso. */
     private val cursorLayer = CursorLayer(context)
 
+    /** El «+» para agregar una hoja al tirar más allá de la última (ver [pull]). */
+    private val pullLayer = PullLayer(context)
+
     // --- La vista sola: sigue deslizándose al soltar los dedos, y va animada a otro lugar ---
 
     /** La velocidad de los dedos, para seguir deslizando al soltarlos. */
@@ -608,6 +611,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         addView(ink, LayoutParams(fill))
         addView(cursorLayer, LayoutParams(fill))
         addView(wetPen, LayoutParams(fill))
+        addView(pullLayer, LayoutParams(fill))
         watchFinished(wetUnder)
         watchFinished(wetPen)
     }
@@ -1184,6 +1188,8 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                     if (mode == Mode.LASSO || mode == Mode.CAPTURE) postDelayed(fingerHold, LONG_PRESS_MS)
                 } else {
                     tapPointer = NONE
+                    // Un segundo dedo corta el tirón para agregar hoja (la vista queda donde está).
+                    if (pull > 0f) resetPull()
                     if (fingers.size == 2 && pages.paged) beginFlip()
                 }
                 rememberFingers(e.eventTime)
@@ -1193,6 +1199,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         if (penPointer != NONE) return
         removeCallbacks(merge)
         fingers.clear() // el lápiz manda: corta cualquier desplazamiento en curso
+        if (pull > 0f) finishPull(commit = false)
         fingerAdmit.clear()
         fingerUndoGesture.cancel()
         flip = null
@@ -1388,6 +1395,9 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                         FingerUndoGesture.Action.UNDO -> listener?.onFingerUndo()
                         FingerUndoGesture.Action.REDO -> listener?.onFingerRedo()
                     }
+                } else if (pull > 0f) {
+                    // Se tiró más allá de la última hoja: agrega una si se llegó, si no vuelve.
+                    finishPull()
                 } else if (wasFinger && !tapped && !pinned && flip == null && flipAnim == null &&
                     e.eventTime - multiAt > PINCH_GRACE_MS
                 ) {
@@ -1503,6 +1513,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         fingers.clear()
         fingerAdmit.clear()
         fingerUndoGesture.cancel()
+        if (pull > 0f) finishPull(commit = false)
         flip = null
         suppressPan = false
         cancelFlipAnim()
@@ -1566,7 +1577,13 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
                 removeCallbacks(fingerHold)
             }
         }
-        camera.panZoom(nx - ox, ny - oy, if (n >= 2) pinchFactor(factor, n) else factor, nx, ny)
+        var dx = nx - ox
+        var dy = ny - oy
+        // Un dedo más allá de la última hoja: cuesta, y aparece el «+» para agregar otra.
+        if (n == 1 && pages.paged) {
+            if (pages.horizontal) dx = pullStep(dx) else dy = pullStep(dy)
+        }
+        camera.panZoom(dx, dy, if (n >= 2) pinchFactor(factor, n) else factor, nx, ny)
         for ((id, p) in fingers) {
             val i = e.findPointerIndex(id)
             if (i >= 0) p.set(e.getX(i), e.getY(i))
@@ -2973,6 +2990,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         val f = flip ?: return false
         if (n >= 3) {
             f.pinch = true
+            if (pull > 0f) resetPull()
             return false
         }
         if (f.pinch) return false
@@ -2995,22 +3013,39 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
             if (abs(along) > FLIP_ARM_DP * density && abs(along) > abs(across) * 1.2f) f.decided = true
             else return false
         }
+        // Hacia adelante desde la última hoja no hay a dónde pasar: cuesta, y aparece el «+».
+        if (along < 0f && f.page >= pageCount - 1) {
+            if (pull <= 0f) pullLimit = min(endOnScreen(f.tx, f.ty), restLimit())
+            pull = -along
+            updatePullArmed()
+            val back = -pull * PULL_RESIST
+            if (pages.horizontal) camera.set(f.tx + back, f.ty, f.zoom) else camera.set(f.tx, f.ty + back, f.zoom)
+            return true
+        }
+        if (pull > 0f) resetPull()
         val pagePx = pages.step * camera.scale
-        val pull = along.coerceIn(-pagePx * FLIP_FOLLOW, pagePx * FLIP_FOLLOW)
-        if (pages.horizontal) camera.set(f.tx + pull, f.ty, f.zoom) else camera.set(f.tx, f.ty + pull, f.zoom)
+        val follow = along.coerceIn(-pagePx * FLIP_FOLLOW, pagePx * FLIP_FOLLOW)
+        if (pages.horizontal) camera.set(f.tx + follow, f.ty, f.zoom) else camera.set(f.tx, f.ty + follow, f.zoom)
         return true
     }
 
     private fun finishFlip() {
         val f = flip ?: return
         flip = null
+        val pulled = pull > 0f
+        val adding = pulled && pullArmed
+        if (pulled) resetPull()
         if (!f.decided || f.pinch || !pages.paged) return
+        // Se tiró hasta llenar el «+»: una hoja nueva, y se pasa a ella.
+        if (adding) addBlankPage()
         val pagePx = pages.step * camera.scale
         val threshold = min(FLIP_COMMIT_DP * density, pagePx * 0.18f)
         val fling = abs(f.velocity) > 1400f
         val next = f.along < -threshold || (fling && f.velocity < -700f && f.along < 0f)
         val prev = f.along > threshold || (fling && f.velocity > 700f && f.along > 0f)
         val target = when {
+            adding -> f.page + 1
+            pulled -> f.page
             next -> (f.page + 1).coerceAtMost(pageCount - 1)
             prev -> (f.page - 1).coerceAtLeast(0)
             else -> f.page
@@ -3075,6 +3110,160 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     /** La hoja que está en el medio de la pantalla. */
     fun currentPage(): Int = pages.pageOf(camera.toWorldX(width / 2f), camera.toWorldY(height / 2f)).coerceIn(0, pageCount - 1)
+
+    // --- Tirar para agregar una hoja ---
+
+    /**
+     * Cuánto se tiró más allá de la última hoja, en px de dedo (0: no se está tirando). La vista
+     * se corre sólo [PULL_RESIST] de eso: cuesta, para no agregar hojas sin querer. Al llegar a
+     * [PULL_ADD_DP] el «+» se llena; al soltar ahí se agrega una hoja.
+     */
+    private var pull = 0f
+
+    /** Hasta dónde llega libre el final de la última hoja, en pantalla, sobre el eje de las hojas. */
+    private var pullLimit = 0f
+    private var pullArmed = false
+
+    /** El final de la última hoja en pantalla (abajo, o a la derecha en un cuaderno). */
+    private fun endOnScreen(tx: Float = camera.tx, ty: Float = camera.ty): Float {
+        val last = (pageCount - 1).coerceAtLeast(0)
+        return if (pages.horizontal) tx + (pages.pageLeft(last) + pages.width) * camera.scale
+        else ty + (pages.pageTop(last) + pages.height) * camera.scale
+    }
+
+    /** Dónde descansa el final de la última hoja: un poco antes del borde de la pantalla. */
+    private fun restLimit(): Float = (if (pages.horizontal) width else height) - PULL_REST_DP * density
+
+    /**
+     * Un movimiento `d` de un dedo sobre el eje de las hojas: devuelve cuánto se corre la vista. Libre
+     * hasta que el final de la última hoja llega a su lugar; más allá, cuesta y cuenta como tirón.
+     */
+    private fun pullStep(d: Float): Float {
+        val end = endOnScreen()
+        if (pull <= 0f) {
+            if (d >= 0f) return d
+            val limit = min(restLimit(), end)
+            val next = end + d
+            if (next >= limit) return d
+            pullLimit = limit
+            pull = limit - next
+            updatePullArmed()
+            return (limit - pull * PULL_RESIST) - end
+        }
+        pull -= d
+        if (pull <= 0f) {
+            // Volvió: lo que sobra se mueve libre.
+            val free = -pull
+            resetPull()
+            return pullLimit + free - end
+        }
+        updatePullArmed()
+        return (pullLimit - pull * PULL_RESIST) - end
+    }
+
+    private fun updatePullArmed() {
+        val armed = pull >= PULL_ADD_DP * density
+        if (armed && !pullArmed) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        pullArmed = armed
+        pullLayer.invalidate()
+    }
+
+    /** Deja de tirar sin mover la vista. */
+    private fun resetPull() {
+        pull = 0f
+        pullArmed = false
+        pullLayer.invalidate()
+    }
+
+    /** Al soltar: con el «+» lleno agrega una hoja y la muestra; si no, la vista vuelve a su lugar. */
+    private fun finishPull(commit: Boolean = pullArmed) {
+        if (pull <= 0f) return
+        val limit = pullLimit
+        resetPull()
+        if (!pages.paged) return
+        val tx0 = camera.tx
+        val ty0 = camera.ty
+        if (!commit) {
+            val delta = limit - endOnScreen()
+            if (pages.horizontal) startFlipAnim(tx0, ty0, tx0 + delta, ty0) else startFlipAnim(tx0, ty0, tx0, ty0 + delta)
+            return
+        }
+        val k = pageCount
+        addBlankPage()
+        // La hoja nueva a la vista, al mismo zoom: centrada si entra, si no desde su comienzo.
+        val s = camera.scale
+        val pad = 12 * density
+        if (pages.horizontal) {
+            val x1 = if (pages.width * s <= width) (width - pages.width * s) / 2 - pages.pageLeft(k) * s else pad - pages.pageLeft(k) * s
+            startFlipAnim(tx0, ty0, x1, ty0)
+        } else {
+            val y1 = if (pages.height * s <= height) (height - pages.height * s) / 2 - pages.pageTop(k) * s else pad - pages.pageTop(k) * s
+            startFlipAnim(tx0, ty0, tx0, y1)
+        }
+    }
+
+    /** Una hoja en blanco más al final (se puede deshacer). */
+    private fun addBlankPage() {
+        finishPending()
+        setPages(pages.copy(minPages = pageCount + 1), pages)
+        dry.invalidate()
+    }
+
+    /** El «+» que aparece al tirar más allá de la última hoja, con un aro que se llena. */
+    private inner class PullLayer(context: Context) : View(context) {
+        private val accent = context.getColor(R.color.accent)
+        private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+        private val arc = RectF()
+        private val ready = context.getString(R.string.pull_add_ready)
+        private val more = context.getString(R.string.pull_add_more)
+
+        override fun onDraw(canvas: Canvas) {
+            if (pull <= 0f || !pages.paged) return
+            val progress = (pull / (PULL_ADD_DP * density)).coerceIn(0f, 1f)
+            val alpha = (progress * 4f).coerceAtMost(1f)
+            val r = 24 * density
+            val end = endOnScreen()
+            val cx: Float
+            val cy: Float
+            if (pages.horizontal) {
+                cx = (end + PULL_GAP_DP * density + r).coerceAtMost(width - r - 12 * density)
+                cy = (camera.ty + (pages.top + pages.height / 2) * camera.scale).coerceIn(r + 40 * density, height - r - 40 * density)
+            } else {
+                cx = (camera.tx + (pages.left + pages.width / 2) * camera.scale).coerceIn(r + 12 * density, width - r - 12 * density)
+                cy = (end + PULL_GAP_DP * density + r).coerceAtMost(height - r - 36 * density)
+            }
+            val ink = if (dark) 0xFFE8EAED.toInt() else 0xFF3C4043.toInt()
+            fill.color = if (pullArmed) accent else if (dark) 0xFF2A2E35.toInt() else 0xFFFFFFFF.toInt()
+            fill.alpha = (alpha * 255).toInt()
+            canvas.drawCircle(cx, cy, r, fill)
+            ring.strokeWidth = 3 * density
+            ring.color = accent
+            ring.alpha = (alpha * 90).toInt()
+            canvas.drawCircle(cx, cy, r, ring)
+            ring.alpha = (alpha * 255).toInt()
+            arc.set(cx - r, cy - r, cx + r, cy + r)
+            canvas.drawArc(arc, -90f, 360f * progress, false, ring)
+            // El «+».
+            ring.color = if (pullArmed) 0xFFFFFFFF.toInt() else accent
+            ring.alpha = (alpha * 255).toInt()
+            val a = r * 0.42f
+            canvas.drawLine(cx - a, cy, cx + a, cy, ring)
+            canvas.drawLine(cx, cy - a, cx, cy + a, ring)
+            text.textSize = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 13f, resources.displayMetrics)
+            text.color = ink
+            text.alpha = (alpha * 230).toInt()
+            text.typeface = labelFace
+            canvas.drawText(if (pullArmed) ready else more, cx, cy + r + 20 * density, text)
+        }
+    }
+
+    /** La letra de los textos de la hoja (el «+» para agregar una), la de la interfaz. */
+    var labelFace: android.graphics.Typeface? = null
 
     /** Agrega una hoja en blanco al final y la muestra. */
     fun addPageAtEnd() {
@@ -4722,6 +4911,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         const val FLIP_ARM_DP = 32f
         const val FLIP_COMMIT_DP = 72f
         const val FLIP_FOLLOW = 0.42f
+
+        /** Lugar que queda después de la última hoja antes de que empiece a costar, en dp. */
+        const val PULL_REST_DP = 56f
+
+        /** Cuánto hay que tirar (de dedo) para que se agregue una hoja, en dp. */
+        const val PULL_ADD_DP = 150f
+
+        /** Cuánto se corre la vista por cada dp de dedo al tirar. */
+        const val PULL_RESIST = 0.4f
+
+        /** Del final de la hoja al «+», en dp. */
+        const val PULL_GAP_DP = 14f
         const val FLIP_NS = 170_000_000L
 
         /** Lo que tarda la vista en ir sola a otro lugar (una hoja, lo encontrado, ajustar, doble toque). */

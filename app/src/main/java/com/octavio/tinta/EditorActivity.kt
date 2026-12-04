@@ -1517,6 +1517,7 @@ class EditorActivity :
         pageStrip.setFont(prefs.font)
         tabs.setFont(prefs.font)
         Fonts.apply(window.decorView, prefs.font)
+        canvas.labelFace = Fonts.typeface(prefs.font)
     }
 
     /** Barras de un costado: la de lápices, la lupa, el reloj y lo elegido no pueden taparlas. */

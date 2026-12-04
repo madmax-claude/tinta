@@ -64,7 +64,14 @@ class GraphView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     /** Lo que coincide con la búsqueda; null: no se está buscando. */
     private var found: Set<Int>? = null
 
-    private val accent = context.getColor(R.color.accent)
+    private var accent = context.getColor(R.color.accent)
+
+    /** El color de los nodos y de los vínculos del elegido (el elegido en Configuración, o el de la app). */
+    fun setNodeColor(color: Int) {
+        if (accent == color) return
+        accent = color
+        invalidate()
+    }
     private var ink = context.getColor(R.color.ink)
     private var muted = context.getColor(R.color.muted)
     private var back = context.getColor(R.color.chrome)

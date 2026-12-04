@@ -144,6 +144,11 @@ class MapActivity : TintaActivity(), GraphView.Listener {
 
     override fun onResume() {
         super.onResume()
+        // Se cambiaron colores o el modo en Configuración mientras el mapa estaba atrás.
+        if (prefs.dark != isDark || prefs.look != lookShown) {
+            recreate()
+            return
+        }
         // La letra puede haber cambiado mientras el mapa estaba atrás.
         Fonts.apply(window.decorView, prefs.font)
         graphView.setFont(Fonts.typeface(prefs.font))
@@ -162,8 +167,9 @@ class MapActivity : TintaActivity(), GraphView.Listener {
     }
 
     private fun applyColors() {
-        // Como la lista de notas: el fondo de la lista detrás del mapa y arriba.
-        prefs.listColor?.let { c ->
+        graphView.setNodeColor(prefs.nodeColor ?: getColor(R.color.accent))
+        // El elegido para el mapa; si no, como la lista de notas: su fondo detrás del mapa y arriba.
+        (prefs.mapColor ?: prefs.listColor)?.let { c ->
             findViewById<View>(R.id.root).setBackgroundColor(c)
             graphView.setBackdrop(c)
             Chrome.contrast(findViewById(R.id.map_bar), c)
