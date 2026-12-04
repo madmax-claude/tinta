@@ -23,23 +23,46 @@ object Keywords {
     fun split(raw: String): List<String> {
         val out = ArrayList<String>()
         val seen = HashSet<String>()
-        val cur = StringBuilder()
-        fun flush() {
-            val word = cur.toString().trim().replace(SPACES, " ").take(MAX_LENGTH).trim()
-            cur.setLength(0)
+        for (r in spans(raw)) {
+            val word = raw.substring(r).replace(SPACES, " ").take(MAX_LENGTH).trim()
             val k = key(word)
-            if (k.isEmpty() || !seen.add(k) || out.size >= MAX) return
+            if (k.isEmpty() || !seen.add(k) || out.size >= MAX) continue
             out.add(word)
+        }
+        return out
+    }
+
+    /**
+     * `raw` con las palabras que se comparan igual que `oldKey` cambiadas por `name`, sin tocar
+     * los separadores ni lo demás (cuando un nodo cambia de nombre, los que lo nombraban lo siguen).
+     */
+    fun replace(raw: String, oldKey: String, name: String): String {
+        val hits = spans(raw).filter { key(raw.substring(it)) == oldKey }
+        if (hits.isEmpty()) return raw
+        val out = StringBuilder(raw)
+        for (r in hits.asReversed()) out.replace(r.first, r.last + 1, name)
+        return out.toString()
+    }
+
+    /** Dónde está cada palabra de `raw`, sin los espacios de los costados (vacías no). */
+    private fun spans(raw: String): List<IntRange> {
+        val out = ArrayList<IntRange>()
+        var start = 0
+        fun flush(end: Int) {
+            var a = start
+            var b = end
+            while (a < b && raw[a].isWhitespace()) a++
+            while (b > a && raw[b - 1].isWhitespace()) b--
+            if (a < b) out.add(a until b)
         }
         for (i in raw.indices) {
             val ch = raw[i]
-            when {
-                ch in ALWAYS -> flush()
-                ch in DASHES -> if (joinsNames(raw, i)) cur.append(ch) else flush()
-                else -> cur.append(ch)
+            if (ch in ALWAYS || (ch in DASHES && !joinsNames(raw, i))) {
+                flush(i)
+                start = i + 1
             }
         }
-        flush()
+        flush(raw.length)
         return out
     }
 

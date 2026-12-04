@@ -115,6 +115,9 @@ object NoteCache {
 
     fun take(id: String): Entry? = map.remove(id)
 
+    /** La nota en memoria sin sacarla (para cambiarle el título desde el mapa). */
+    fun peek(id: String): Entry? = map[id]
+
     /** La nota cambió en el disco desde otro lado (renombrada, movida, borrada): se olvida. */
     fun drop(id: String) {
         map.remove(id)

@@ -305,7 +305,8 @@ class GraphView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         val zoom = scale / density
         val focus = selected >= 0
         val search = found
-        fun dim(i: Int) = (focus && i !in lit) || (search != null && i !in search)
+        // Con uno elegido mandan él y sus vecinos; si no, lo que coincide con la búsqueda.
+        fun dim(i: Int) = if (focus) i !in lit else search != null && i !in search
 
         // Líneas.
         val baseWidth = max(1f, 1.3f * density * sqrt(zoom).coerceIn(0.6f, 1.6f))

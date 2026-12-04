@@ -53,6 +53,16 @@ class NodeMapTest {
         assertEquals(Keywords.key("Calor latente"), Keywords.key("calorlatente"))
     }
 
+    @Test
+    fun replaceKeepsSeparatorsAndOtherWords() {
+        val k = Keywords.key("Calor")
+        assertEquals("Calor Q - cambio de fase / energía", Keywords.replace("Calor - cambio de fase / energía", k, "Calor Q"))
+        assertEquals("energía/ Calor Q ", Keywords.replace("energía/ calor ", k, "Calor Q"))
+        assertEquals("sin cambios", Keywords.replace("sin cambios", k, "Calor Q"))
+        // Una palabra que sólo contiene el nombre no se toca.
+        assertEquals("calor latente", Keywords.replace("calor latente", k, "Calor Q"))
+    }
+
     // --- Grafo ---
 
     private fun graph(vararg nodes: Triple<String, String, String>) =
@@ -187,6 +197,20 @@ class NodeMapTest {
         assertEquals(2f, again.places()["?energia"]!![1], 0.01f)
         again.forget("n1")
         assertNull(MapStore(f, now).keywords("n1"))
+    }
+
+    @Test
+    fun renamingANodeMovesTheKeywordsThatNamedIt() {
+        val m = MapStore(File(tmp.root, MapStore.FILE), now)
+        m.setKeywords("a", "energía", now = 1)
+        m.setKeywords("b", "Calor - cambio de fase", now = 1)
+        m.setKeywords("c", "calor/trabajo", now = 1)
+        assertEquals(2, m.retitle("Calor", "Calor sensible", now = 5))
+        assertEquals("Calor sensible - cambio de fase", m.keywords("b"))
+        assertEquals("Calor sensible/trabajo", m.keywords("c"))
+        assertEquals("energía", m.keywords("a"))
+        // Un nombre con separadores no se puede nombrar: no se toca nada.
+        assertEquals(0, m.retitle("Calor sensible", "Calor / frío"))
     }
 
     @Test

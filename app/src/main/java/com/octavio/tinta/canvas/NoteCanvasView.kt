@@ -819,6 +819,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
+    /** La primera hoja entera en pantalla (la ficha de un nodo del mapa). */
+    fun fitWholePage() {
+        if (width == 0 || height == 0 || !pages.paged) return
+        val pad = 12 * density
+        val zoom = min((width - 2 * pad) / (pages.width * density), (height - 2 * pad) / (pages.height * density))
+            .coerceIn(Camera.MIN_ZOOM, Camera.MAX_ZOOM)
+        val scale = zoom * density
+        camera.set((width - pages.width * scale) / 2 - pages.pageLeft(0) * scale, (height - pages.height * scale) / 2 - pages.pageTop(0) * scale, zoom)
+        dry.invalidate()
+        listener?.onViewportChanged()
+    }
+
     private fun fitPage() {
         val pad = 12 * density
         val centerX = camera.toWorldX(width / 2f)

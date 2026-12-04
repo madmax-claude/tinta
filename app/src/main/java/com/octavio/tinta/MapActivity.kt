@@ -342,24 +342,50 @@ class MapActivity : TintaActivity(), GraphView.Listener {
         val node = nodes.firstOrNull { it.id == id } ?: return
         NodeDialog.show(this, "Título y palabras clave", node.title, node.keywords, knownNames(), ::isNodeTitle, "Guardar") { t, words ->
             store.map.setKeywords(id, words)
-            if (t != node.title) renameNote(id, t) else load()
+            if (t == node.title) {
+                load()
+                return@show
+            }
+            // Los que lo nombraban pasan al nombre nuevo, salvo que otro nodo se siga llamando así.
+            val old = Keywords.key(node.title)
+            if (nodes.none { it.id != id && Keywords.key(it.title) == old }) store.map.retitle(node.title, t)
+            renameNote(id, t)
         }
     }
 
     /** El título es el de la nota: se cambia en su archivo (o en la ventana que la tiene abierta). */
     private fun renameNote(id: String, title: String) {
         Tabs.windows.firstOrNull { it != null && it.showingNote() == id }?.let { editor ->
-            editor.renameShown(title)
+            editor.renameShown(title, relink = false)
             load()
             return
         }
+        val now = System.currentTimeMillis()
+        // Una pestaña que se dejó hace poco queda en memoria y es lo más nuevo: se cambia ahí, si no
+        // al volver a abrirla se vería (y se guardaría) el título viejo.
+        NoteCache.peek(id)?.let { e ->
+            e.note.title = title
+            e.note.modified = now
+            store.save(e.note, withThumbnail = false).whenComplete { _, err ->
+                runOnUiThread {
+                    if (err != null) toast("No se pudo cambiar el título: ${err.message}")
+                    load()
+                }
+            }
+            return
+        }
         store.io.execute {
-            runCatching {
+            // Ya en el hilo de disco: se escribe acá mismo (save() encolaría detrás de esto).
+            val result = runCatching {
                 val n = store.load(id)
                 n.title = title
-                store.save(n, withThumbnail = false).get()
-            }.onFailure { runOnUiThread { toast("No se pudo cambiar el título: ${it.message}") } }
-            runOnUiThread { load() }
+                n.modified = now
+                store.write(id, store.header(n), n.strokes, n.images, n.texts, n.widgets, n.preservedWidgets)
+            }
+            runOnUiThread {
+                result.exceptionOrNull()?.let { toast("No se pudo cambiar el título: ${it.message}") }
+                load()
+            }
         }
     }
 
@@ -369,6 +395,7 @@ class MapActivity : TintaActivity(), GraphView.Listener {
             return
         }
         confirm("¿Borrar el nodo «$title» con lo que tiene escrito?", getString(R.string.delete)) {
+            NoteCache.drop(id)
             store.io.execute {
                 store.delete(id)
                 runOnUiThread {

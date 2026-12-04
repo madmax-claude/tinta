@@ -738,7 +738,8 @@ class EditorActivity :
         updatePageStrip(snapshot = true)
         // Una nota con hojas recién creada empieza con la primera hoja al ancho de la pantalla.
         if (n.pages.paged && n.viewport.x == 0f && n.viewport.y == 0f && n.strokes.isEmpty() && n.images.isEmpty()) {
-            canvas.post { canvas.fitToContent() }
+            // Un nodo del mapa es una ficha: entera a la vista.
+            if (store.map.isNode(n.id)) canvas.post { canvas.fitWholePage() } else canvas.post { canvas.fitToContent() }
         }
         // Una nota grande puede abrir con la foto guardada y armar las mallas recién al escribir o al acercar.
         vistaGen++
@@ -2369,9 +2370,18 @@ class EditorActivity :
     /** La nota que muestra esta ventana. */
     fun showingNote(): String? = note?.id
 
-    /** Cambia el título de la nota que se ve (también desde el mapa, si está abierta acá). */
-    fun renameShown(title: String) {
+    /**
+     * Cambia el título de la nota que se ve (también desde el mapa, si está abierta acá). Si es un
+     * nodo y `relink`, los nodos que lo nombraban pasan al nombre nuevo.
+     */
+    fun renameShown(title: String, relink: Boolean = true) {
         val n = note ?: return
+        val old = n.title
+        if (relink && old != title && store.map.isNode(n.id)) {
+            val oldKey = Keywords.key(old)
+            val twin = titles.any { (id, t) -> id != n.id && store.map.isNode(id) && Keywords.key(t) == oldKey }
+            if (!twin) store.map.retitle(old, title)
+        }
         n.title = title
         titles[n.id] = title
         refreshTabs()

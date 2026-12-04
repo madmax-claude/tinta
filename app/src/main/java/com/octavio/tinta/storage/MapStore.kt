@@ -1,5 +1,6 @@
 package com.octavio.tinta.storage
 
+import com.octavio.tinta.model.Keywords
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -58,6 +59,30 @@ class MapStore(private val file: File, private val io: Executor) {
             nodes[id] = Entry(text, now)
         }
         save()
+    }
+
+    /**
+     * Un nodo pasó a llamarse `newTitle`: las palabras clave que nombraban `oldTitle` pasan al
+     * nombre nuevo, así los vínculos siguen (como Obsidian al renombrar). Quien llama se fija antes
+     * de que no quede otro nodo con el nombre viejo. Devuelve cuántos nodos cambiaron.
+     */
+    fun retitle(oldTitle: String, newTitle: String, now: Long = System.currentTimeMillis()): Int {
+        val oldKey = Keywords.key(oldTitle)
+        val name = newTitle.trim()
+        // Un nombre con separadores no se puede escribir como una sola palabra clave.
+        if (oldKey.isEmpty() || oldKey == Keywords.key(name) || Keywords.split(name).size != 1) return 0
+        var changed = 0
+        synchronized(this) {
+            for (id in nodes.keys.toList()) {
+                val e = nodes[id] ?: continue
+                val next = Keywords.replace(e.keywords, oldKey, name)
+                if (next == e.keywords) continue
+                nodes[id] = Entry(next.take(MAX_TEXT), now)
+                changed++
+            }
+        }
+        if (changed > 0) save()
+        return changed
     }
 
     /** La nota se borró: deja de ser nodo. */
