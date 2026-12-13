@@ -281,125 +281,114 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     var lassoFilter = LassoFilter()
 
-
-    private val density = resources.displayMetrics.density
-    private val dry = DryLayer(context)
+    internal val density = resources.displayMetrics.density
+    internal val dry = DryLayer(context)
     /** Resaltador en curso: debajo de la pluma ya escrita. */
-    private val wetUnder = InProgressStrokesView(context)
+    internal val wetUnder = InProgressStrokesView(context)
     /** Pluma y marcador ya terminados, encima del resaltador. */
     private val ink = InkLayer(context)
     /** Pluma o marcador en curso: encima de todo lo escrito. */
-    private val wetPen = InProgressStrokesView(context)
+    internal val wetPen = InProgressStrokesView(context)
     /** Capa que tiene el trazo que se está haciendo ahora. */
-    private var strokeWet: InProgressStrokesView? = null
-    private val predictor = MotionEventPredictor.newInstance(this)
-    private val scratch = Matrix()
+    internal var strokeWet: InProgressStrokesView? = null
+    internal val predictor = MotionEventPredictor.newInstance(this)
+    internal val scratch = Matrix()
     /** Con qué lápiz se empezó cada trazo en curso (su color real, no el de pantalla). */
-    private val strokePens = HashMap<InProgressStrokeId, Pen>()
+    internal val strokePens = HashMap<InProgressStrokeId, Pen>()
 
     /** Trazos terminados que todavía no están en las baldosas: siempre los últimos de [strokes]. */
     private val fresh = ArrayList<InkStroke>()
-    private val merge = Runnable { mergeFresh() }
+    internal val merge = Runnable { mergeFresh() }
 
-    private var penPointer = NONE
-    private var penDownAt = 0L
+    internal var penPointer = NONE
+    internal var penDownAt = 0L
 
     /** El dedo que puede ser un toque, con dónde y cuándo se apoyó. */
-    private var tapPointer = NONE
-    private var tapX = 0f
-    private var tapY = 0f
-    private var tapAt = 0L
-    private var penStroke: InProgressStrokeId? = null
-    private var erasing = false
-    private val erased = ArrayList<Pair<Int, InkStroke>>()
-    private var eraseX = 0f
-    private var eraseY = 0f
+    internal var tapPointer = NONE
+    internal var tapX = 0f
+    internal var tapY = 0f
+    internal var tapAt = 0L
+    internal var penStroke: InProgressStrokeId? = null
+    internal var erasing = false
+    internal val erased = ArrayList<Pair<Int, InkStroke>>()
+    internal var eraseX = 0f
+    internal var eraseY = 0f
 
     /**
      * Muestras del borrador en el evento en curso, en el mundo. Se reutilizan: un arrastre no arma
      * una lista nueva por cada punto histórico.
      */
-    private var eraseXs = FloatArray(64)
-    private var eraseYs = FloatArray(64)
+    internal var eraseXs = FloatArray(64)
+    internal var eraseYs = FloatArray(64)
 
     /** Caja y segmento de la goma, rellenados en cada prueba para no crear objetos por muestra. */
-    private val eraseCenter = MutableVec()
-    private val eraseBox = MutableBox()
-    private val eraseSegment = MutableSegment()
+    internal val eraseCenter = MutableVec()
+    internal val eraseBox = MutableBox()
+    internal val eraseSegment = MutableSegment()
 
     /** Línea recta en curso (resaltador recto), en el mundo, con su vista previa. */
-    private var lineStart: PointF? = null
-    private var linePreview: InkStroke? = null
+    internal var lineStart: PointF? = null
+    internal var linePreview: InkStroke? = null
 
     /** Dedos apoyados que mueven la vista, con su última posición en pantalla. */
-    private val fingers = LinkedHashMap<Int, PointF>()
+    internal val fingers = LinkedHashMap<Int, PointF>()
 
     /** Toque quieto de dos o tres dedos. El margen es el de un toque, así no pelea con el zoom. */
-    private val fingerUndoGesture = FingerUndoGesture(TAP_SLOP * density, TAP_MS)
+    internal val fingerUndoGesture = FingerUndoGesture(TAP_SLOP * density, TAP_MS)
 
     /** Última vez que se vio el lápiz apoyado o cerca de la pantalla, para rechazar la palma. */
-    private var lastPenSeen = 0L
+    internal var lastPenSeen = 0L
 
     /** Dónde se vio esa punta, para no tomar como dedo la mano pegada al lápiz. */
-    private var palmTipX = Float.NaN
-    private var palmTipY = Float.NaN
+    internal var palmTipX = Float.NaN
+    internal var palmTipY = Float.NaN
 
     /** Un dedo solo, con el lápiz cerca, espera acá hasta que llegue otro. */
-    private val fingerAdmit = FingerAdmit()
+    internal val fingerAdmit = FingerAdmit()
 
     /** Dónde está el lápiz sin apoyar, o null si no está cerca. Siempre el mismo objeto. */
     private val hoverPoint = PointF()
-    private var hover: PointF? = null
+    internal var hover: PointF? = null
 
     /** Posición del cursor del borrador en pantalla, o null si no se muestra. */
-    private val cursorPoint = PointF()
-    private var cursor: PointF? = null
+    internal val cursorPoint = PointF()
+    internal var cursor: PointF? = null
 
     /** Radio (dp) con el que se pintó el círculo, para volver a pintarlo si cambia. */
-    private var cursorRadius = 0f
+    internal var cursorRadius = 0f
 
     /** Capa transparente: sólo el círculo. Encima de la tinta y debajo del trazo en curso. */
-    private val cursorLayer = CursorLayer(context)
+    internal val cursorLayer = CursorLayer(context)
 
     /** El «+» para agregar una hoja al tirar más allá de la última (ver [pull]). */
-    private val pullLayer = PullLayer(context)
+    internal val pullLayer = PullLayer(context)
 
     // --- La vista sola: sigue deslizándose al soltar los dedos, y va animada a otro lugar ---
 
     /** La velocidad de los dedos, para seguir deslizando al soltarlos. */
-    private val velocity: VelocityTracker = VelocityTracker.obtain()
-    private val scroller = OverScroller(context)
-    private val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
-    private var flinging = false
-    private var flingX = 0
-    private var flingY = 0
+    internal val velocity: VelocityTracker = VelocityTracker.obtain()
+    internal val scroller = OverScroller(context)
+    internal val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
+    internal var flinging = false
+    internal var flingX = 0
+    internal var flingY = 0
 
     /** Cuándo hubo dos dedos o más por última vez: soltar justo después de un pellizco no desliza. */
-    private var multiAt = 0L
+    internal var multiAt = 0L
 
     /** Un movimiento animado de la cámara: de (tx0, ty0, s0) a (tx1, ty1, s1). */
-    private class Glide(val tx0: Float, val ty0: Float, val s0: Float, val tx1: Float, val ty1: Float, val s1: Float, val t0: Long)
+    internal class Glide(val tx0: Float, val ty0: Float, val s0: Float, val tx1: Float, val ty1: Float, val s1: Float, val t0: Long)
 
-    private var glide: Glide? = null
+    internal var glide: Glide? = null
     private val glidePose = FloatArray(3)
-    private val range = FloatArray(2)
+    internal val range = FloatArray(2)
     private val ahead = FloatArray(2)
-    private val prefetchView = RectF()
-
-    /**
-     * Pide las imágenes (las páginas de un PDF, las fotos) que se van a ver con la cámara en
-     * (tx, ty, scale), para que ya estén leídas cuando la vista llegue ahí moviéndose sola.
-     */
-    private fun prefetchImages(tx: Float, ty: Float, scale: Float) {
-        if (images.isEmpty() || width == 0 || height == 0) return
-        prefetchView.set(-tx / scale, -ty / scale, (width - tx) / scale, (height - ty) / scale)
-        for (img in images) if (RectF.intersects(prefetchView, Elements.imageBounds(img))) ImageCache.prefetch(img.file)
-    }
+    internal val prefetchView = RectF()
 
     /** La vista se mueve sola: no se graban baldosas, como con los dedos. */
-    private val cameraMoving get() = flinging || glide != null
+    internal val cameraMoving get() = flinging || glide != null
 
-    private val flingTick: Runnable = Runnable {
+    internal val flingTick: Runnable = Runnable {
         if (!flinging) return@Runnable
         val running = scroller.computeScrollOffset()
         val x = scroller.currX
@@ -420,7 +409,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
-    private val glideTick: Runnable = Runnable {
+    internal val glideTick: Runnable = Runnable {
         val g = glide ?: return@Runnable
         val t = ((System.nanoTime() - g.t0) / GLIDE_NS.toFloat()).coerceIn(0f, 1f)
         CameraMotion.between(g.tx0, g.ty0, g.s0, g.tx1, g.ty1, g.s1, CameraMotion.easeOut(t), width.toFloat(), height.toFloat(), glidePose)
@@ -434,175 +423,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
-    /** Un cuadro del movimiento: se repinta y las barras de lo elegido lo siguen. */
-    private fun cameraStepped() {
-        dry.invalidate()
-        listener?.onViewportChanged()
-        if (selection != null || captureRect != null) listener?.onSelectionChanged()
-    }
-
-    /** Terminó de moverse sola: ahora sí se graban las baldosas que faltan. */
-    private fun cameraSettled() {
-        dry.invalidate()
-        listener?.onViewportChanged()
-        listener?.onSelectionChanged()
-    }
-
-    /** Frena la vista si se estaba moviendo sola. Devuelve true si se movía. */
-    private fun stopCameraMotion(): Boolean {
-        val was = cameraMoving
-        if (flinging) {
-            scroller.forceFinished(true)
-            flinging = false
-            removeCallbacks(flingTick)
-        }
-        if (glide != null) {
-            glide = null
-            removeCallbacks(glideTick)
-        }
-        if (was) dry.invalidate()
-        return was
-    }
-
-    /**
-     * Mueve la cámara con `place` (que la deja donde tiene que quedar y avisa) y, con `animate`,
-     * la lleva hasta ahí en [GLIDE_NS] en vez de saltar.
-     */
-    private inline fun moveCamera(animate: Boolean, place: () -> Unit) {
-        stopCameraMotion()
-        cancelFlipAnim()
-        val tx0 = camera.tx
-        val ty0 = camera.ty
-        val s0 = camera.scale
-        place()
-        if (!animate || width == 0 || height == 0 || !isAttachedToWindow) return
-        val tx1 = camera.tx
-        val ty1 = camera.ty
-        val s1 = camera.scale
-        if (abs(tx1 - tx0) < 0.5f && abs(ty1 - ty0) < 0.5f && abs(s1 - s0) < s0 * 1e-3f) return
-        prefetchImages(tx1, ty1, s1)
-        camera.place(tx0, ty0, s0)
-        glide = Glide(tx0, ty0, s0, tx1, ty1, s1, System.nanoTime())
-        postOnAnimation(glideTick)
-    }
-
-    /**
-     * Al soltar el último dedo con velocidad, la hoja sigue deslizándose y frena sola, como una
-     * lista. Sólo en el sentido en que lo escrito (o las hojas) no entra en la pantalla, y hasta
-     * su borde: no se pierde en el vacío. Si ya estaba afuera, no la trae de vuelta.
-     */
-    private fun startFling(id: Int) {
-        velocity.computeCurrentVelocity(1000, maxFling)
-        var vx = velocity.getXVelocity(id)
-        var vy = velocity.getYVelocity(id)
-        if (vx.isNaN() || vy.isNaN() || hypot(vx, vy) < MIN_FLING_DP * density) return
-        val area = glideArea() ?: return
-        val s = camera.scale
-        val margin = if (pages.paged) PAGE_EDGE_DP * density else 0f
-        CameraMotion.glideRange(camera.tx, area.left * s, area.right * s, width.toFloat(), if (pages.paged) margin else width * 0.5f, range)
-        val minX = (range[0] - camera.tx).toInt()
-        val maxX = (range[1] - camera.tx).toInt()
-        CameraMotion.glideRange(camera.ty, area.top * s, area.bottom * s, height.toFloat(), if (pages.paged) margin else height * 0.5f, range)
-        val minY = (range[0] - camera.ty).toInt()
-        val maxY = (range[1] - camera.ty).toInt()
-        // Un deslizamiento casi derecho va derecho: un poco de costado no corre la hoja.
-        if (abs(vx) < abs(vy) * AXIS_LOCK) vx = 0f
-        if (abs(vy) < abs(vx) * AXIS_LOCK) vy = 0f
-        if ((minX == 0 && maxX == 0 || vx == 0f) && (minY == 0 && maxY == 0 || vy == 0f)) return
-        val over = (FLING_OVER_DP * density).toInt()
-        flingX = 0
-        flingY = 0
-        scroller.fling(0, 0, vx.toInt(), vy.toInt(), minX, maxX, minY, maxY, if (minX == maxX) 0 else over, if (minY == maxY) 0 else over)
-        // Lo de donde va a frenar se pide primero: es lo que se va a mirar.
-        prefetchImages(camera.tx + scroller.finalX, camera.ty + scroller.finalY, camera.scale)
-        flinging = true
-        postOnAnimation(flingTick)
-    }
-
-    /** Hasta dónde puede ir la vista sola, en el mundo: las hojas, o lo escrito en una nota infinita. */
-    private fun glideArea(): RectF? {
-        if (pages.paged) {
-            val last = (pageCount - 1).coerceAtLeast(0)
-            return RectF(pages.pageLeft(0), pages.pageTop(0), pages.pageLeft(last) + pages.width, pages.pageTop(last) + pages.height)
-        }
-        return contentBounds()
-    }
-
     // --- Doble toque e imán del zoom ---
 
     /** Cuándo se levantó el dedo del último toque suelto (en un lugar vacío) y dónde, para el doble toque. */
-    private var fingerTapAt = 0L
-    private var fingerTapX = 0f
-    private var fingerTapY = 0f
-
-    /**
-     * Un toque de un dedo en un lugar vacío. Si es el segundo de un doble toque, acerca alrededor
-     * del dedo o vuelve al ancho de la hoja (o a 100 % en una nota infinita).
-     */
-    private fun fingerTap(x: Float, y: Float, upAt: Long) {
-        val double = fingerTapAt != 0L && tapAt - fingerTapAt <= ViewConfiguration.getDoubleTapTimeout() &&
-            hypot(x - fingerTapX, y - fingerTapY) < DOUBLE_TAP_SLOP_DP * density
-        if (double) {
-            fingerTapAt = 0L
-            doubleTapZoom(x, y)
-        } else {
-            fingerTapAt = upAt
-            fingerTapX = x
-            fingerTapY = y
-        }
-    }
-
-    private fun doubleTapZoom(sx: Float, sy: Float) {
-        val home = if (pages.paged) pageWidthZoom() else 1f
-        if (home <= 0f) return
-        val near = (home * DOUBLE_TAP_NEAR).coerceAtMost(Camera.MAX_ZOOM)
-        val target = CameraMotion.doubleTapZoom(camera.zoom, home, near)
-        moveCamera(animate = true) {
-            val s0 = camera.scale
-            val s1 = target.coerceIn(Camera.MIN_ZOOM, Camera.MAX_ZOOM) * density
-            var tx = sx - (sx - camera.tx) * s1 / s0
-            val ty = sy - (sy - camera.ty) * s1 / s0
-            if (pages.paged && target == home) {
-                // Al ancho: la hoja centrada, y lo que estaba bajo el dedo sigue a la misma altura.
-                val k = pages.pageOf(camera.toWorldX(sx), camera.toWorldY(sy)).coerceIn(0, (pageCount - 1).coerceAtLeast(0))
-                tx = (width - pages.width * s1) / 2 - pages.pageLeft(k) * s1
-            }
-            camera.place(tx, ty, s1)
-            listener?.onViewportChanged()
-        }
-    }
+    internal var fingerTapAt = 0L
+    internal var fingerTapX = 0f
+    internal var fingerTapY = 0f
 
     /** Escala sin imán del pellizco en curso, y con cuántos dedos empezó (0: hay que empezar de nuevo). */
-    private var pinchRaw = 0f
-    private var pinchFingers = 0
-    private var pinchStop = -1
-    private val zoomStops = FloatArray(2)
-
-    /**
-     * El factor de zoom de este movimiento del pellizco, con imán: cerca de 100 % (tamaño real en la
-     * P12) o del ancho de la hoja, el zoom se queda ahí, con un toquecito al llegar.
-     */
-    private fun pinchFactor(factor: Float, n: Int): Float {
-        var count = 0
-        zoomStops[count++] = density
-        val pw = pageWidthZoom()
-        if (pw > 0f) zoomStops[count++] = pw * density
-        if (n != pinchFingers || pinchRaw <= 0f) {
-            pinchFingers = n
-            pinchRaw = camera.scale
-            pinchStop = CameraMotion.nearStop(pinchRaw, zoomStops, count, ZOOM_SNAP)
-        }
-        pinchRaw = (pinchRaw * factor).coerceIn(Camera.MIN_ZOOM * density, Camera.MAX_ZOOM * density)
-        val stop = CameraMotion.nearStop(pinchRaw, zoomStops, count, ZOOM_SNAP)
-        if (stop >= 0 && stop != pinchStop) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        pinchStop = stop
-        val target = if (stop >= 0) zoomStops[stop] else pinchRaw
-        return target / camera.scale
-    }
-
-    /** El zoom de la hoja al ancho de la ventana (el de [fitPage]), o 0 sin hojas. */
-    private fun pageWidthZoom(): Float =
-        if (pages.paged && width > 0) ((width - 2 * PAGE_FIT_PAD_DP * density) / (pages.width * density)).coerceIn(Camera.MIN_ZOOM, Camera.MAX_ZOOM) else 0f
+    internal var pinchRaw = 0f
+    internal var pinchFingers = 0
+    internal var pinchStop = -1
+    internal val zoomStops = FloatArray(2)
 
     init {
         val fill = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
@@ -636,7 +468,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         })
     }
 
-    private fun activeWet(): InProgressStrokesView =
+    internal fun activeWet(): InProgressStrokesView =
         strokeWet?.takeIf { penStroke != null } ?: if (pen.tool == Tool.HIGHLIGHTER) wetUnder else wetPen
 
     /** Lo que tardó cada cuadro fuera del hilo principal, para ajustar cuánto pintar por cuadro. */
@@ -790,7 +622,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     /** A partir de esta cantidad de trazos se guarda y se usa la foto de la nota. */
     fun crowdedNote(count: Int) = count >= CROWDED
 
-    private enum class VistaMode { LIVE, WAIT, HOLD }
+    internal enum class VistaMode { LIVE, WAIT, HOLD }
 
     /** Llegaron las imágenes decodificadas, o cambió el fondo. */
     fun elementsChanged() {
@@ -882,7 +714,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
-    private fun contentBounds(): RectF? {
+    internal fun contentBounds(): RectF? {
         var l = Float.POSITIVE_INFINITY
         var t = Float.POSITIVE_INFINITY
         var r = Float.NEGATIVE_INFINITY
@@ -905,7 +737,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     // --- Trazos frescos ---
 
-    private fun addFresh(written: List<InkStroke>) {
+    internal fun addFresh(written: List<InkStroke>) {
         val added = if (pages.paged) written.flatMap(::clipToPage) else written
         if (added.isEmpty()) {
             dry.invalidate()
@@ -922,14 +754,14 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
-    private fun scheduleMerge() {
+    internal fun scheduleMerge() {
         removeCallbacks(merge)
         if (penPointer != NONE) return
         postDelayed(merge, if (fresh.size >= MAX_FRESH) 0L else MERGE_DELAY_MS)
     }
 
     /** Pasa los trazos frescos a las baldosas. */
-    private fun mergeFresh() {
+    internal fun mergeFresh() {
         removeCallbacks(merge)
         if (fresh.isEmpty()) return
         fresh.clear()
@@ -992,38 +824,10 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         return super.dispatchHoverEvent(e)
     }
 
-    private fun isPen(e: MotionEvent, i: Int) = when (e.getToolType(i)) {
-        MotionEvent.TOOL_TYPE_STYLUS, MotionEvent.TOOL_TYPE_ERASER, MotionEvent.TOOL_TYPE_MOUSE -> true
-        else -> false
-    }
-
-    /** La goma del lápiz (si tiene) o el clic derecho del mouse borran aunque no esté elegido el borrador. */
-    private fun wantsEraser(e: MotionEvent, i: Int): Boolean =
-        wantsEraserNow() ||
-            e.getToolType(i) == MotionEvent.TOOL_TYPE_ERASER ||
-            (e.getToolType(i) == MotionEvent.TOOL_TYPE_MOUSE && e.buttonState and MotionEvent.BUTTON_SECONDARY != 0)
-
-    private fun wantsEraserNow() = mode == Mode.ERASER
-
-    private var lastButtons = 0
+    internal var lastButtons = 0
 
     /** Un clic por toque, aunque llegue por el lápiz, por una tecla y por el control Bluetooth. */
-    private val stylusClicks = StylusButtonClicks()
-
-    /**
-     * Sigue los botones que informa el lápiz en sus propios eventos: los deja en el registro (para
-     * ver qué manda cada tablet). Cuenta el flanco de apretar, no el de soltar.
-     */
-    private fun logButtons(e: MotionEvent) {
-        if (e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE) return // los botones del mouse son otra cosa
-        val buttons = e.buttonState
-        if (buttons == lastButtons) return
-        val pressed = buttons and STYLUS_BUTTONS != 0
-        val wasPressed = lastButtons and STYLUS_BUTTONS != 0
-        lastButtons = buttons
-        Diag.log("botones del lápiz: 0x${Integer.toHexString(buttons)} acción ${MotionEvent.actionToString(e.actionMasked)} herramienta ${e.getToolType(0)}")
-        if (stylusClicks.onButtonEdge(wasPressed, pressed, e.eventTime)) listener?.onStylusButtonClick()
-    }
+    internal val stylusClicks = StylusButtonClicks()
 
     /**
      * El botón lateral cuando llega como tecla (el lápiz o su control por Bluetooth).
@@ -1034,46 +838,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     /** Dónde se apoyó la punta, para pasar al borrador si se queda quieta. */
-    private var eraserFromX = 0f
-    private var eraserFromY = 0f
+    internal var eraserFromX = 0f
+    internal var eraserFromY = 0f
 
     /** Medio segundo quieto en el mismo punto: borra hasta soltar, y al soltar sigue el lápiz. Si escribió, no. */
-    private val eraserHold = Runnable { pickEraserFromHold() }
-
-    private fun pickEraserFromHold() {
-        if (penPointer == NONE || erasing || mode != Mode.PEN || penMoved || !holdToErase) return
-        if (hypot(penX - eraserFromX, penY - eraserFromY) > HOLD_SLOP * density) return
-        // El punto que alcanzó a empezar no queda. No cambia la herramienta: al levantar la punta se escribe de nuevo.
-        penStroke?.let {
-            activeWet().cancelStroke(it)
-            strokePens.remove(it)
-        }
-        penStroke = null
-        lineStart = null
-        linePreview = null
-        penMoved = true
-        removeCallbacks(hold)
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        startErase(penX, penY)
-    }
+    internal val eraserHold = Runnable { pickEraserFromHold() }
 
     /**
      * Los botones del Lenovo Tab Pen Plus llegan por Bluetooth, como si fueran otro aparato (un
      * mouse y un control multimedia), no en los eventos del lápiz. Sus eventos no dibujan: un clic
      * cuenta como el botón del lápiz.
      */
-    private val buttonDevices = HashMap<Int, Boolean>()
-
-    private fun isPenButtonDevice(e: MotionEvent): Boolean = buttonDevices.getOrPut(e.deviceId) {
-        val d = InputDevice.getDevice(e.deviceId)
-        d != null && d.name.contains("pen", ignoreCase = true) && !d.supportsSource(InputDevice.SOURCE_STYLUS)
-    }
-
-    private fun penButtonDeviceEvent(e: MotionEvent) {
-        Diag.log("lápiz Bluetooth: ${MotionEvent.actionToString(e.actionMasked)} botones 0x${Integer.toHexString(e.buttonState)} de ${InputDevice.getDevice(e.deviceId)?.name}")
-        // El scroll del control no es un clic, y soltar tampoco: si no, un toque largo alterna dos veces.
-        if (stylusClicks.onDevice(e.actionMasked, e.eventTime)) listener?.onStylusButtonClick()
-    }
+    internal val buttonDevices = HashMap<Int, Boolean>()
 
     /** Apretar o soltar el botón lateral con el lápiz en el aire llega por acá. */
     override fun onGenericMotionEvent(e: MotionEvent): Boolean {
@@ -1088,662 +864,32 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         return super.onGenericMotionEvent(e)
     }
 
-    /**
-     * ¿Este dedo entra al gesto? Si había uno esperando (el lápiz está cerca y era el único),
-     * lo agrega a [fingers] antes de aceptar a este.
-     */
-    private fun admitFinger(e: MotionEvent, i: Int): Boolean {
-        val id = e.getPointerId(i)
-        val partner = fingerAdmit.waitingId
-        val partnerDown = partner != FingerAdmit.NONE && e.findPointerIndex(partner) >= 0
-        val near = stylusNear(e.eventTime)
-        val decision = fingerAdmit.onDown(
-            id = id,
-            palm = FingerAdmit.isPalm(e.getTouchMajor(i), density, distToPalmTip(e, i), near),
-            penNear = near,
-            partnerDown = partnerDown,
-            fingersEmpty = fingers.isEmpty(),
-        )
-        if (decision.promote && partner != FingerAdmit.NONE) {
-            val w = e.findPointerIndex(partner)
-            if (w >= 0) fingers[partner] = PointF(e.getX(w), e.getY(w))
-        }
-        return decision.accept
-    }
-
-    private fun stylusNear(time: Long) =
-        penPointer != NONE || hover != null || time - lastPenSeen <= PALM_GRACE_MS
-
-    /** Distancia a la última punta vista, si el lápiz sigue cerca. */
-    private fun distToPalmTip(e: MotionEvent, i: Int): Float? {
-        val h = hover
-        val x = if (h != null) h.x else palmTipX
-        val y = if (h != null) h.y else palmTipY
-        if (x.isNaN() || !stylusNear(e.eventTime)) return null
-        return hypot(e.getX(i) - x, e.getY(i) - y)
-    }
-
-    /** Anota los dedos que ya están en [fingers]; uno puede haber entrado un instante antes. */
-    private fun rememberFingers(time: Long) {
-        for ((id, p) in fingers) fingerUndoGesture.down(id, p.x, p.y, time)
-    }
-
-    private fun pointerDown(e: MotionEvent, i: Int) {
-        // Tocar frena la hoja que se deslizaba sola; ese toque no cuenta como un toque.
-        val caught = stopCameraMotion()
-        if (framePointer != NONE) return
-        val id = e.getPointerId(i)
-        val byPen = isPen(e, i)
-        if (gesturePointer != NONE || zoomDragPointer != NONE) return
-        // La lupa: en el panel sólo escribe (o borra) el lápiz; un dedo sobre el recuadro lo mueve.
-        if (zoomOn && zoomPanel.contains(e.getX(i), e.getY(i))) {
-            if (!byPen || penPointer != NONE || mode == Mode.LASSO || mode == Mode.LASER || mode == Mode.CAPTURE) return
-            penInPanel = true
-            usePanelInput()
-        } else if (penPointer == NONE) {
-            penInPanel = false
-            useMainInput()
-            if (zoomOn && !byPen && fingers.isEmpty() && zoomBoxOnScreen().contains(e.getX(i), e.getY(i))) {
-                zoomDragPointer = id
-                zoomDragX = e.getX(i)
-                zoomDragY = e.getY(i)
-                return
-            }
-        }
-        if (penPointer == NONE) panelMaxX = Float.NEGATIVE_INFINITY
-        if (placingText && framePointer == NONE && penPointer == NONE && fingers.isEmpty() && gesturePointer == NONE && zoomDragPointer == NONE) {
-            if (byPen) lastPenSeen = e.eventTime
-            startTextFrame(e.getX(i), e.getY(i), id)
-            return
-        }
-        // Con el lazo, lo elegido se arrastra con el lápiz o con un dedo. El recuadro de un texto
-        // también se cambia de tamaño con el lápiz, aunque la herramienta sea escribir.
-        if (penPointer == NONE && fingers.isEmpty() && !wantsEraser(e, i) &&
-            (byPen || e.eventTime - lastPenSeen > PALM_GRACE_MS) &&
-            (mode == Mode.LASSO || selectedText != null)
-        ) {
-            val kind = selectionHit(e.getX(i), e.getY(i))
-            if (kind != NONE && (mode == Mode.LASSO || kind == RESIZE)) {
-                if (byPen) lastPenSeen = e.eventTime
-                startGesture(kind, id, e.getX(i), e.getY(i))
-                return
-            }
-        }
-        if (!byPen) {
-            // Con el lápiz en el aire o recién visto, un dedo solo no mueve la hoja; dos o más sí.
-            // Con la punta apoyada escribe el lápiz y estos dedos no entran.
-            if (penPointer == NONE && admitFinger(e, i)) {
-                fingers[id] = PointF(e.getX(i), e.getY(i))
-                pinchFingers = 0
-                // Un solo dedo que no se mueve es un toque (por ejemplo, para reproducir un audio).
-                removeCallbacks(fingerHold)
-                if (fingers.size == 1) {
-                    // Un dedo corta el pase de hoja: si no, la animación y el arrastre pelean la cámara.
-                    cancelFlipAnim()
-                    tapPointer = if (caught) NONE else id
-                    tapX = e.getX(i)
-                    tapY = e.getY(i)
-                    tapAt = e.eventTime
-                    // Con el lazo, mantener el dedo quieto ofrece pegar.
-                    if (mode == Mode.LASSO || mode == Mode.CAPTURE) postDelayed(fingerHold, LONG_PRESS_MS)
-                } else {
-                    tapPointer = NONE
-                    // Un segundo dedo corta el tirón para agregar hoja: la vista vuelve a su lugar.
-                    if (pull > 0f) dropPull()
-                    if (fingers.size == 2 && pages.paged) beginFlip()
-                }
-                rememberFingers(e.eventTime)
-            }
-            return
-        }
-        if (penPointer != NONE) return
-        removeCallbacks(merge)
-        fingers.clear() // el lápiz manda: corta cualquier desplazamiento en curso
-        if (pull > 0f) finishPull(commit = false)
-        fingerAdmit.clear()
-        fingerUndoGesture.cancel()
-        flip = null
-        suppressPan = false
-        cancelFlipAnim()
-        removeCallbacks(fingerHold)
-        tapPointer = NONE
-        penPointer = id
-        lastPenSeen = e.eventTime
-        logButtons(e)
-        if (wantsEraser(e, i)) {
-            startErase(e.getX(i), e.getY(i))
-            return
-        }
-        if (mode == Mode.LASSO) {
-            startLasso(e.getX(i), e.getY(i))
-            return
-        }
-        if (mode == Mode.CAPTURE) {
-            startCapture(e.getX(i), e.getY(i))
-            return
-        }
-        if (mode == Mode.LASER) {
-            laser.add(LaserTrail())
-            laserPoint(e.getX(i), e.getY(i), e.eventTime)
-            return
-        }
-        penDownAt = e.eventTime
-        startWritingClip(inX(e.getX(i)), inY(e.getY(i)))
-        startHold(e, i)
-        if (pen.straight) {
-            lineStart = PointF(inX(e.getX(i)), inY(e.getY(i)))
-            linePreview = null
-            return
-        }
-        requestUnbufferedDispatch(e)
-        predictor.record(e)
-        val brush = Brush.createWithColorIntArgb(pen.tool.family(pen.sensitivity), displayColor(), pen.size, epsilon())
-        val layer = if (pen.tool == Tool.HIGHLIGHTER) wetUnder else wetPen
-        strokeWet = layer
-        val strokeId = layer.startStroke(e, id, brush, inputToWorld(scratch))
-        strokePens[strokeId] = pen
-        penStroke = strokeId
-    }
-
-    private fun move(e: MotionEvent) {
-        if (framePointer != NONE) {
-            val i = e.findPointerIndex(framePointer)
-            if (i >= 0) moveTextFrame(e.getX(i), e.getY(i))
-            return
-        }
-        if (gesturePointer != NONE) {
-            moveGesture(e)
-            return
-        }
-        if (zoomDragPointer != NONE) {
-            val i = e.findPointerIndex(zoomDragPointer)
-            if (i >= 0) {
-                zoomBox.offset((e.getX(i) - zoomDragX) / camera.scale, (e.getY(i) - zoomDragY) / camera.scale)
-                zoomDragX = e.getX(i)
-                zoomDragY = e.getY(i)
-                zoomLineX = zoomBox.left
-                zoomChanged(follow = false)
-            }
-            return
-        }
-        if (penPointer == NONE) {
-            if (fingers.isNotEmpty()) panZoom(e)
-            return
-        }
-        val i = e.findPointerIndex(penPointer)
-        if (i < 0) return
-        lastPenSeen = e.eventTime
-        logButtons(e)
-        if (!erasing && wantsEraser(e, i)) {
-            // Apretó el botón con el lápiz apoyado: lo escrito queda y sigue borrando.
-            removeCallbacks(hold)
-            penStroke?.let { activeWet().finishStroke(e, penPointer, it) }
-            penStroke = null
-            lineStart?.let { commitLine() }
-            if (shape != null) commitShape()
-            if (lassoPath != null) {
-                lassoPath = null
-                dry.invalidate()
-            }
-            startErase(e.getX(i), e.getY(i))
-            return
-        }
-        if (erasing) {
-            // Todas las muestras de este evento, de una sola pasada: si no, cada punto histórico
-            // recorre la nota entera y puede sincronizar las tandas.
-            eraseMove(e, i)
-            setCursor(e.getX(i), e.getY(i))
-            return
-        }
-        if (lassoPath != null) {
-            for (h in 0 until e.historySize) addLassoPoint(e.getHistoricalX(i, h), e.getHistoricalY(i, h))
-            addLassoPoint(e.getX(i), e.getY(i))
-            dry.invalidate()
-            return
-        }
-        if (capturing) {
-            moveCapture(e.getX(i), e.getY(i))
-            return
-        }
-        if (mode == Mode.LASER) {
-            for (h in 0 until e.historySize) laserPoint(e.getHistoricalX(i, h), e.getHistoricalY(i, h), e.getHistoricalEventTime(h))
-            laserPoint(e.getX(i), e.getY(i), e.eventTime)
-            return
-        }
-        trackHold(e, i)
-        shape?.let { s ->
-            shapePreview = shapeStroke(s.follow(shapeFromX, shapeFromY, inX(e.getX(i)), inY(e.getY(i))))
-            dry.invalidate()
-            return
-        }
-        lineStart?.let { start ->
-            linePreview = straightLine(start, inX(e.getX(i)), inY(e.getY(i)))
-            dry.invalidate()
-            return
-        }
-        val strokeId = penStroke ?: return
-        predictor.record(e)
-        val prediction = predictor.predict()
-        activeWet().addToStroke(e, penPointer, strokeId, prediction)
-        prediction?.recycle()
-    }
-
-    private fun pointerUp(e: MotionEvent, i: Int) {
-        val id = e.getPointerId(i)
-        if (id == framePointer) {
-            endTextFrame(e.flags and MotionEvent.FLAG_CANCELED != 0)
-            return
-        }
-        if (id == gesturePointer) {
-            endGesture()
-            return
-        }
-        if (id == zoomDragPointer) {
-            zoomDragPointer = NONE
-            return
-        }
-        if (id != penPointer) {
-            fingerAdmit.onUp(id)
-            var tapped = false
-            if (id == tapPointer) {
-                removeCallbacks(fingerHold)
-                tapPointer = NONE
-                val still = hypot(e.getX(i) - tapX, e.getY(i) - tapY) < TAP_SLOP * density
-                if (still && e.eventTime - tapAt < TAP_MS) {
-                    tapped = true
-                    val wx = camera.toWorldX(e.getX(i))
-                    val wy = camera.toWorldY(e.getY(i))
-                    val hit = if (placingText) null else textAt(wx, wy)
-                    if (hit != null && hit === lastTextTap && e.eventTime - lastTextTapAt < DOUBLE_TAP_MS) {
-                        lastTextTap = null
-                        fingerTapAt = 0L
-                        listener?.onTextDoubleTap(hit)
-                    } else {
-                        if (hit != null) {
-                            lastTextTap = hit
-                            lastTextTapAt = e.eventTime
-                        }
-                        val media = mediaAt(wx, wy)
-                        if (media != null) {
-                            fingerTapAt = 0L
-                            listener?.onMediaTap(media)
-                        } else if (hit == null) {
-                            fingerTap(e.getX(i), e.getY(i), e.eventTime)
-                        } else {
-                            fingerTapAt = 0L
-                        }
-                    }
-                }
-            }
-            val wasFinger = fingers.containsKey(id)
-            if (fingers.size >= 2) multiAt = e.eventTime
-            pinchFingers = 0
-            val turning = flip != null && fingers.size >= 2
-            fingers.remove(id)
-            if (turning && fingers.size < 2) {
-                val locked = flip?.decided == true && flip?.pinch != true
-                finishFlip()
-                if (locked && fingers.isNotEmpty()) suppressPan = true
-            }
-            val gesture = fingerUndoGesture.up(id, e.eventTime)
-            if (fingers.isEmpty()) {
-                val pinned = suppressPan
-                suppressPan = false
-                dry.invalidate()
-                if (fingerUndo && gesture != null) {
-                    when (gesture) {
-                        FingerUndoGesture.Action.UNDO -> listener?.onFingerUndo()
-                        FingerUndoGesture.Action.REDO -> listener?.onFingerRedo()
-                    }
-                } else if (pull > 0f) {
-                    // Se tiró más allá de la última hoja: agrega una si se llegó, si no vuelve.
-                    finishPull()
-                } else if (wasFinger && !tapped && !pinned && flip == null && flipAnim == null &&
-                    e.eventTime - multiAt > PINCH_GRACE_MS
-                ) {
-                    startFling(id)
-                }
-            }
-            return
-        }
-        lastPenSeen = e.eventTime
-        removeCallbacks(hold)
-        removeCallbacks(eraserHold)
-        removeCallbacks(lassoHold)
-        removeCallbacks(captureHold)
-        val canceled = e.flags and MotionEvent.FLAG_CANCELED != 0
-        laser.lastOrNull()?.let { if (it.upAt == Long.MAX_VALUE) it.upAt = e.eventTime }
-        // Un toque del lápiz sobre un audio o un video lo reproduce en vez de dejar un punto.
-        val tapped = if (mode == Mode.PEN && !canceled && !penMoved && e.eventTime - penDownAt < TAP_MS && shape == null) {
-            mediaAt(inX(e.getX(i)), inY(e.getY(i)))
-        } else {
-            null
-        }
-        if (tapped != null) {
-            penStroke?.let {
-                activeWet().cancelStroke(it, e)
-                strokePens.remove(it)
-            }
-            penStroke = null
-            lineStart = null
-            linePreview = null
-            listener?.onMediaTap(tapped)
-        }
-        val textHit = textTapHit(e, i, canceled)
-        if (textHit != null) {
-            penStroke?.let {
-                activeWet().cancelStroke(it, e)
-                strokePens.remove(it)
-            }
-            penStroke = null
-            lineStart = null
-            linePreview = null
-            if (textHit === lastTextTap && e.eventTime - lastTextTapAt < DOUBLE_TAP_MS) {
-                lastTextTap = null
-                listener?.onTextDoubleTap(textHit)
-            } else {
-                lastTextTap = textHit
-                lastTextTapAt = e.eventTime
-                select(emptyList(), emptyList(), listOf(textHit))
-                listener?.onSelectionChanged()
-            }
-        } else {
-            if (!canceled && !penMoved && e.eventTime - penDownAt < TAP_MS) lastTextTap = null
-            penStroke?.let { strokeId ->
-                if (canceled) {
-                    activeWet().cancelStroke(strokeId, e)
-                    strokePens.remove(strokeId)
-                } else {
-                    activeWet().finishStroke(e, id, strokeId)
-                }
-            }
-        }
-        lineStart?.let { start ->
-            linePreview = if (canceled) null else straightLine(start, inX(e.getX(i)), inY(e.getY(i)))
-            commitLine()
-        }
-        if (shape != null) {
-            if (canceled) shapePreview = null
-            commitShape()
-        }
-        if (lassoPath != null) {
-            if (!canceled) finishLasso()
-            lassoPath = null
-            dry.invalidate()
-        }
-        if (erasing) endErase()
-        if (capturing) endCapture(canceled)
-        penPointer = NONE
-        penStroke = null
-        scheduleMerge()
-        // Si el trazo pausó las baldosas, este cuadro las retoma.
-        dry.invalidate()
-        // En la lupa, al terminar cerca del borde derecho del recuadro, el recuadro avanza.
-        if (penInPanel && !canceled && panelMaxX > zoomBox.left + zoomBox.width() * ZOOM_ADVANCE_AT) zoomMove(ZOOM_STEP)
-        penInPanel = false
-        useMainInput()
-    }
-
-    private fun cancelAll(e: MotionEvent) {
-        zoomDragPointer = NONE
-        cancelTextFrame()
-        penInPanel = false
-        useMainInput()
-        removeCallbacks(hold)
-        removeCallbacks(eraserHold)
-        removeCallbacks(lassoHold)
-        removeCallbacks(captureHold)
-        removeCallbacks(fingerHold)
-        tapPointer = NONE
-        penStroke?.let {
-            activeWet().cancelStroke(it, e)
-            strokePens.remove(it)
-        }
-        lineStart = null
-        linePreview = null
-        shape = null
-        shapePreview = null
-        lassoPath = null
-        endWritingClip()
-        if (capturing) clearCapture()
-        if (gesturePointer != NONE) endGesture()
-        if (erasing) endErase()
-        penPointer = NONE
-        penStroke = null
-        fingers.clear()
-        fingerAdmit.clear()
-        fingerUndoGesture.cancel()
-        if (pull > 0f) finishPull(commit = false)
-        flip = null
-        suppressPan = false
-        cancelFlipAnim()
-        dry.invalidate()
-        scheduleMerge()
-    }
-
-    /** Un dedo arrastra; dos o más además hacen zoom alrededor de su centro. */
-    private fun panZoom(e: MotionEvent) {
-        var n = 0
-        var ox = 0f
-        var oy = 0f
-        var nx = 0f
-        var ny = 0f
-        for ((id, p) in fingers) {
-            val i = e.findPointerIndex(id)
-            if (i < 0) continue
-            ox += p.x
-            oy += p.y
-            nx += e.getX(i)
-            ny += e.getY(i)
-            fingerUndoGesture.move(id, e.getX(i), e.getY(i))
-            n++
-        }
-        if (n == 0) return
-        ox /= n
-        oy /= n
-        nx /= n
-        ny /= n
-        var factor = 1f
-        var span = 0f
-        if (n >= 2) {
-            var oldSpan = 0f
-            for ((id, p) in fingers) {
-                val i = e.findPointerIndex(id)
-                if (i < 0) continue
-                oldSpan += hypot(p.x - ox, p.y - oy)
-                span += hypot(e.getX(i) - nx, e.getY(i) - ny)
-            }
-            if (oldSpan > 1f) factor = span / oldSpan
-        }
-        if (n >= 2 && trackFlip(n, nx, ny, span)) {
-            for ((id, p) in fingers) {
-                val i = e.findPointerIndex(id)
-                if (i >= 0) p.set(e.getX(i), e.getY(i))
-            }
-            dry.invalidate()
-            return
-        }
-        if (suppressPan) {
-            for ((id, p) in fingers) {
-                val i = e.findPointerIndex(id)
-                if (i >= 0) p.set(e.getX(i), e.getY(i))
-            }
-            return
-        }
-        if (tapPointer != NONE) {
-            val i = e.findPointerIndex(tapPointer)
-            if (i < 0 || hypot(e.getX(i) - tapX, e.getY(i) - tapY) >= TAP_SLOP * density) {
-                tapPointer = NONE
-                removeCallbacks(fingerHold)
-            }
-        }
-        var dx = nx - ox
-        var dy = ny - oy
-        // Un dedo más allá de la última hoja: cuesta, y aparece el «+» para agregar otra.
-        if (n == 1 && pages.paged) {
-            if (pages.horizontal) dx = pullStep(dx) else dy = pullStep(dy)
-        }
-        camera.panZoom(dx, dy, if (n >= 2) pinchFactor(factor, n) else factor, nx, ny)
-        for ((id, p) in fingers) {
-            val i = e.findPointerIndex(id)
-            if (i >= 0) p.set(e.getX(i), e.getY(i))
-        }
-        dry.invalidate()
-        listener?.onViewportChanged()
-        // Las barras de lo elegido y de la captura siguen al recuadro.
-        if (selection != null || captureRect != null) listener?.onSelectionChanged()
-    }
-
     // --- Lápiz quieto: borrador al apoyarlo, o figura al final de un trazo ---
 
-    private val hold = Runnable { onHold() }
+    internal val hold = Runnable { onHold() }
 
     /** Dónde se quedó quieto el lápiz por última vez, en pantalla. */
-    private var holdX = 0f
-    private var holdY = 0f
+    internal var holdX = 0f
+    internal var holdY = 0f
 
     /** Si el lápiz se movió desde que se apoyó. */
-    private var penMoved = false
-    private var penX = 0f
-    private var penY = 0f
+    internal var penMoved = false
+    internal var penX = 0f
+    internal var penY = 0f
 
     /** Los puntos del trazo en curso en el mundo, para reconocer la figura. */
-    private val trace = Floats()
-    private var pressureSum = 0f
-    private var pressureCount = 0
+    internal val trace = Floats()
+    internal var pressureSum = 0f
+    internal var pressureCount = 0
 
     /** Figura reconocida que sigue al lápiz hasta levantarlo, con su trazo de muestra. */
-    private var shape: Shapes.Shape? = null
-    private var shapePreview: InkStroke? = null
-    private var shapePen: Pen? = null
-    private var shapeFromX = 0f
-    private var shapeFromY = 0f
-
-    private fun startHold(e: MotionEvent, i: Int) {
-        trace.clear()
-        pressureSum = 0f
-        pressureCount = 0
-        penMoved = false
-        holdX = e.getX(i)
-        holdY = e.getY(i)
-        penX = holdX
-        penY = holdY
-        addTrace(holdX, holdY, e.getPressure(i))
-        removeCallbacks(hold)
-        eraserFromX = holdX
-        eraserFromY = holdY
-        removeCallbacks(eraserHold)
-        if (holdToErase) postDelayed(eraserHold, ERASER_HOLD_MS)
-    }
-
-    private fun trackHold(e: MotionEvent, i: Int) {
-        for (h in 0 until e.historySize) {
-            sample(e.getHistoricalX(i, h), e.getHistoricalY(i, h), e.getHistoricalPressure(i, h))
-        }
-        sample(e.getX(i), e.getY(i), e.getPressure(i))
-    }
-
-    private fun sample(sx: Float, sy: Float, pressure: Float) {
-        penX = sx
-        penY = sy
-        if (shape == null) addTrace(sx, sy, pressure)
-        // Apenas sale del punto donde se apoyó, está escribiendo: este trazo no pasa al borrador.
-        if (penMoved || hypot(sx - eraserFromX, sy - eraserFromY) > HOLD_SLOP * density) removeCallbacks(eraserHold)
-        if (hypot(sx - holdX, sy - holdY) <= HOLD_SLOP * density) return
-        // Se movió: el reloj de la figura vuelve a empezar desde acá. El del borrador, no.
-        holdX = sx
-        holdY = sy
-        if (!penMoved && selection != null && mode == Mode.PEN) {
-            selection = null
-            listener?.onSelectionChanged()
-        }
-        penMoved = true
-        removeCallbacks(eraserHold)
-        removeCallbacks(hold)
-        if (holdForShapes && shape == null && penStroke != null) postDelayed(hold, SHAPE_HOLD_MS)
-    }
-
-    private fun addTrace(sx: Float, sy: Float, pressure: Float) {
-        trace.add(inX(sx), inY(sy))
-        if (penInPanel) panelMaxX = max(panelMaxX, inX(sx))
-        pressureSum += pressure
-        pressureCount++
-    }
-
-    private fun onHold() {
-        if (penPointer == NONE || erasing || mode != Mode.PEN) return
-        if (!penMoved) return
-        if (!holdForShapes || shape != null) return
-        val strokeId = penStroke ?: return
-        val found = Shapes.recognize(trace.toArray(), density / inScale) ?: return
-        shapePen = strokePens.remove(strokeId) ?: pen
-        activeWet().cancelStroke(strokeId)
-        penStroke = null
-        shape = found
-        shapeFromX = inX(penX)
-        shapeFromY = inY(penY)
-        shapePreview = shapeStroke(found)
-        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        dry.invalidate()
-    }
-
-    /** El trazo de una figura, con el lápiz con que se dibujó y la presión media del trazo. */
-    private fun shapeStroke(s: Shapes.Shape): InkStroke? {
-        val p = shapePen ?: pen
-        val step = (3f * density / inScale).coerceIn(0.5f, LINE_STEP)
-        val pts = s.sample(step)
-        if (pts.size < 4) return null
-        val pressure = if (pressureCount > 0) (pressureSum / pressureCount).coerceIn(0.15f, 1f) else 0.5f
-        val batch = MutableStrokeInputBatch()
-        for (k in 0 until pts.size / 2) {
-            // Puntos espaciados en el tiempo: así Ink no suaviza las esquinas.
-            batch.add(InputToolType.STYLUS, pts[2 * k], pts[2 * k + 1], k * SHAPE_POINT_MS, pressure = pressure)
-        }
-        return runCatching { InkStroke(p.tool, Stroke(p.tool.brush(p.color, p.size, epsilon(), p.sensitivity, p.opacity), batch), p.sensitivity) }.getOrNull()
-    }
-
-    private fun commitShape() {
-        val s = shapePreview
-        val dash = (shapePen ?: pen).dash
-        shape = null
-        shapePreview = null
-        shapePen = null
-        if (s != null) addFresh(styled(s, dash)) else dry.invalidate()
-        if (penStroke == null) endWritingClip()
-    }
+    internal var shape: Shapes.Shape? = null
+    internal var shapePreview: InkStroke? = null
+    internal var shapePen: Pen? = null
+    internal var shapeFromX = 0f
+    internal var shapeFromY = 0f
 
     // --- Línea recta ---
-
-    /**
-     * Trazo recto de `start` a (x, y) con el lápiz elegido. Si casi es horizontal o vertical, se
-     * endereza: así se resalta un renglón sin que se tuerza.
-     */
-    private fun straightLine(start: PointF, x: Float, y: Float): InkStroke? {
-        var ex = x
-        var ey = y
-        val dx = ex - start.x
-        val dy = ey - start.y
-        val length = hypot(dx, dy)
-        if (length < 1f) return null
-        val angle = Math.toDegrees(atan2(abs(dy), abs(dx)).toDouble())
-        if (angle < SNAP_DEGREES) ey = start.y
-        if (angle > 90 - SNAP_DEGREES) ex = start.x
-        val batch = MutableStrokeInputBatch()
-        val n = (length / LINE_STEP).toInt().coerceAtLeast(1)
-        for (k in 0..n) {
-            val f = k.toFloat() / n
-            batch.add(InputToolType.STYLUS, start.x + (ex - start.x) * f, start.y + (ey - start.y) * f, k * 8L, pressure = 0.5f)
-        }
-        return InkStroke(pen.tool, Stroke(pen.tool.brush(pen.color, pen.size, epsilon(), pen.sensitivity, pen.opacity), batch), pen.sensitivity)
-    }
-
-    private fun commitLine() {
-        val line = linePreview
-        lineStart = null
-        linePreview = null
-        if (line != null) addFresh(styled(line, pen.dash)) else dry.invalidate()
-        endWritingClip()
-    }
 
     // --- Escribir sólo en la hoja ---
 
@@ -1752,403 +898,20 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
      * hoja donde empezó (o la más cercana) y lo que sale de ella no se ve ni se guarda. Así el PDF
      * tiene todo lo escrito.
      */
-    private var writingClip: RectF? = null
-
-    private fun pageRect(k: Int): RectF {
-        val l = pages.pageLeft(k)
-        val t = pages.pageTop(k)
-        return RectF(l, t, l + pages.width, t + pages.height)
-    }
-
-    private fun pageForWriting(x: Float, y: Float) = pageRect(pages.pageOf(x, y).coerceIn(0, (pageCount - 1).coerceAtLeast(0)))
-
-    private fun startWritingClip(worldX: Float, worldY: Float) {
-        if (!pages.paged) {
-            endWritingClip()
-            return
-        }
-        val r = pageForWriting(worldX, worldY)
-        writingClip = r
-        // El trazo en curso lo dibuja la capa de Ink, en la pantalla (o en el panel de la lupa).
-        val clip = android.graphics.Rect(
-            floor(r.left * inScale + inTx).toInt(), floor(r.top * inScale + inTy).toInt(),
-            ceil(r.right * inScale + inTx).toInt(), ceil(r.bottom * inScale + inTy).toInt(),
-        )
-        wetUnder.clipBounds = clip
-        wetPen.clipBounds = android.graphics.Rect(clip)
-    }
-
-    private fun endWritingClip() {
-        writingClip = null
-        wetUnder.clipBounds = null
-        wetPen.clipBounds = null
-    }
-
-    /** Lo que queda del trazo dentro de la hoja donde empezó (ver [writingClip]). */
-    private fun clipToPage(s: InkStroke): List<InkStroke> {
-        val stroke = s.stroke ?: return listOf(s)
-        val inputs = stroke.inputs
-        if (inputs.size == 0) return listOf(s)
-        val p = StrokeInput()
-        inputs.populate(0, p)
-        val page = pageForWriting(p.x, p.y)
-        // La tinta entera adentro: queda como está (casi siempre).
-        if (s.left >= page.left && s.right <= page.right && s.top >= page.top && s.bottom <= page.bottom) return listOf(s)
-        // Medio grosor adentro del borde, para que la tinta no se asome fuera de la hoja.
-        val pad = (s.size / 2).coerceAtMost(min(page.width(), page.height()) / 4)
-        val points = ArrayList<Cut.Point>(inputs.size)
-        for (k in 0 until inputs.size) {
-            inputs.populate(k, p)
-            points.add(Cut.Point(p.x, p.y, p.elapsedTimeMillis.toFloat(), p.pressure, p.tiltRadians, p.orientationRadians))
-        }
-        val parts = Cut.inside(points, page.left + pad, page.top + pad, page.right - pad, page.bottom - pad, (s.size / 2).coerceAtLeast(0.5f))
-            ?: return listOf(s)
-        return rebuild(s, stroke, parts)
-    }
-
-    /**
-     * Un trazo de un lápiz a rayas o de puntos: se parte en los tramos con tinta (cada uno es un
-     * trazo). Mientras se escribe se ve continuo; al levantar el lápiz queda con su patrón.
-     */
-    private fun styled(s: InkStroke, dash: Dash): List<InkStroke> {
-        val lengths = dash.lengths(s.size) ?: return listOf(s)
-        val stroke = s.stroke ?: return listOf(s)
-        val inputs = stroke.inputs
-        if (inputs.size < 2) return listOf(s)
-        val p = StrokeInput()
-        val points = ArrayList<Cut.Point>(inputs.size)
-        for (k in 0 until inputs.size) {
-            inputs.populate(k, p)
-            points.add(Cut.Point(p.x, p.y, p.elapsedTimeMillis.toFloat(), p.pressure, p.tiltRadians, p.orientationRadians))
-        }
-        val pieces = rebuild(s, stroke, Dash.split(points, lengths))
-        if (pieces.isEmpty()) return listOf(s)
-        val g = InkStroke.newGroup()
-        for (piece in pieces) piece.group = g
-        return pieces
-    }
-
-    /** Arma un trazo por cada parte (puntos de [Cut]) con el pincel del original. */
-    private fun rebuild(s: InkStroke, stroke: Stroke, parts: List<List<Cut.Point>>): List<InkStroke> {
-        val inputs = stroke.inputs
-        val type = inputs.getToolType()
-        val unit = if (inputs.hasStrokeUnitLength()) inputs.getStrokeUnitLengthCm() else StrokeInput.NO_STROKE_UNIT_LENGTH
-        return parts.mapNotNull { part ->
-            runCatching {
-                val batch = MutableStrokeInputBatch()
-                val t0 = part[0].t
-                for (q in part) batch.add(type, q.x, q.y, (q.t - t0).toLong().coerceAtLeast(0L), unit, q.pressure, q.tilt, q.orientation)
-                InkStroke(s.tool, Stroke(stroke.brush, batch), s.sensitivity, s.group)
-            }.getOrNull()
-        }
-    }
+    internal var writingClip: RectF? = null
 
     // --- Borrador ---
 
     /** Lo que hizo el borrador parcial en esta pasada, en orden, para deshacerlo de una vez. */
-    private val cutEdits = ArrayList<History.Edit>()
+    internal val cutEdits = ArrayList<History.Edit>()
 
     /** Las líneas a rayas que el borrador parcial cortó en esta pasada. */
-    private val cutGroups = HashSet<Long>()
+    internal val cutGroups = HashSet<Long>()
 
     // --- Líneas a rayas que quedan partidas ---
 
-    /**
-     * Cambia el número de línea de algunos trazos (un paso de deshacer): `changes` son los trazos
-     * y su número nuevo. Null si no hay nada que cambiar.
-     */
-    private fun regroup(changes: List<Pair<InkStroke, Long>>): History.Edit? {
-        if (changes.isEmpty()) return null
-        val old = changes.map { it.first to it.first.group }
-        for ((st, g) in changes) st.group = g
-        return History.Change({ for ((st, g) in old) st.group = g }, { for ((st, g) in changes) st.group = g })
-    }
-
-    /**
-     * Las líneas `groups` que quedaron con un hueco más grande que el de su patrón (cortadas por el
-     * borrador, o separadas al insertar una hoja) se parten: cada tramo seguido es una línea. Las
-     * rayas están en la lista en el orden en que se dibujaron.
-     */
-    private fun splitBrokenLines(groups: Set<Long>): History.Edit? {
-        val changes = ArrayList<Pair<InkStroke, Long>>()
-        for (g in groups) {
-            val members = strokes.filter { it.group == g }
-            if (members.size < 2) continue
-            var current = g
-            var last = members[0].points()
-            for (k in 1 until members.size) {
-                val st = members[k]
-                val pts = st.points()
-                if (last.size >= 2 && pts.size >= 2) {
-                    val gap = hypot(pts[0] - last[last.size - 2], pts[1] - last[last.size - 1])
-                    if (gap > maxDashGap(st.size)) current = InkStroke.newGroup()
-                }
-                if (current != g) changes.add(st to current)
-                last = pts
-            }
-        }
-        return regroup(changes)
-    }
-
-    /** El hueco más grande que puede haber entre dos rayas seguidas de una línea de grosor `size`. */
-    private fun maxDashGap(size: Float) = Dash.entries.maxOf { d -> d.lengths(size)?.filterIndexed { i, _ -> i % 2 == 1 }?.maxOrNull() ?: 0f } * 1.6f + 1f
-
-    /**
-     * Al mover una parte de una línea a rayas (el lazo agarró algunas rayas), la parte movida pasa
-     * a ser otra línea: borrarla no tiene que borrar lo que quedó en su lugar.
-     */
-    private fun separateMoved(moved: List<InkStroke>): History.Edit? {
-        val groups = moved.mapNotNullTo(HashSet()) { it.group.takeIf { g -> g != 0L } }
-        if (groups.isEmpty()) return null
-        val movedSet = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<InkStroke, Boolean>()).apply { addAll(moved) }
-        val stayed = strokes.filter { it.group in groups && it !in movedSet }.mapTo(HashSet()) { it.group }
-        if (stayed.isEmpty()) return null
-        val renamed = HashMap<Long, Long>()
-        return regroup(moved.filter { it.group in stayed }.map { it to renamed.getOrPut(it.group) { InkStroke.newGroup() } })
-    }
-
-    private fun startErase(sx: Float, sy: Float) {
-        // Lo elegido con el lazo podría borrarse (una raya de su misma línea, por ejemplo): se suelta.
-        if (selection != null) clearSelection()
-        mergeFresh() // el borrador trabaja sobre la lista entera, ya en las tandas
-        erasing = true
-        erased.clear()
-        cutEdits.clear()
-        eraseX = inX(sx)
-        eraseY = inY(sy)
-        setCursor(sx, sy)
-        eraseTo(eraseX, eraseY)
-    }
-
-    /**
-     * Un punto del borrador (el apoyo de la punta). Un arrastre usa [eraseMove]: junta las muestras
-     * y borra una sola vez. El radio está en dp de pantalla, así que borra lo mismo a cualquier zoom.
-     */
-    private fun eraseTo(x: Float, y: Float) {
-        eraseXs[0] = x
-        eraseYs[0] = y
-        eraseAlong(1)
-    }
-
-    /**
-     * ACTION_MOVE del borrador. El recorrido es la posición anterior, después cada muestra histórica
-     * (de la más vieja a la más nueva) y al final la actual. Se barre la lista de trazos una vez y,
-     * si algo cambió, `strokesChanged` corre una sola vez.
-     */
-    private fun eraseMove(e: MotionEvent, pointerIndex: Int) {
-        val n = e.historySize + 1
-        if (eraseXs.size < n) {
-            var cap = eraseXs.size.coerceAtLeast(1)
-            while (cap < n) cap *= 2
-            eraseXs = FloatArray(cap)
-            eraseYs = FloatArray(cap)
-        }
-        for (h in 0 until n - 1) {
-            eraseXs[h] = inX(e.getHistoricalX(pointerIndex, h))
-            eraseYs[h] = inY(e.getHistoricalY(pointerIndex, h))
-        }
-        eraseXs[n - 1] = inX(e.getX(pointerIndex))
-        eraseYs[n - 1] = inY(e.getY(pointerIndex))
-        eraseAlong(n)
-    }
-
-    /**
-     * Borra a lo largo de [eraseXs]/[eraseYs] (n puntos), partiendo de [eraseX]/[eraseY]. Lo que se
-     * ve es lo mismo que ir muestra por muestra: cada tramo se prueba con la caja del punto y el
-     * segmento que llega hasta él, y la goma parcial corta en ese orden. Los pedazos de un corte
-     * quedan en el mismo lugar o más arriba, así que este barrido hacia atrás no se saltea trazos.
-     */
-    private fun eraseAlong(n: Int) {
-        if (n <= 0) return
-        val r = eraserRadius * density / inScale
-        var left = eraseX
-        var right = eraseX
-        var top = eraseY
-        var bottom = eraseY
-        for (k in 0 until n) {
-            val x = eraseXs[k]
-            val y = eraseYs[k]
-            if (x < left) left = x
-            if (x > right) right = x
-            if (y < top) top = y
-            if (y > bottom) bottom = y
-        }
-        left -= r
-        right += r
-        top -= r
-        bottom += r
-        var changed = false
-        var groups: HashSet<Long>? = null
-        for (i in strokes.indices.reversed()) {
-            val s = strokes[i]
-            if (!s.intersects(left, top, right, bottom)) continue
-            if (s.stroke == null) continue // sin malla todavía: no está a la vista
-            if (partialErase) {
-                if (erasePartial(i, n, r)) changed = true
-            } else if (eraserHits(s, n, r)) {
-                strokes.removeAt(i)
-                erased.add(i to s)
-                if (s.group != 0L) (groups ?: HashSet<Long>().also { groups = it }).add(s.group)
-                changed = true
-            }
-        }
-        // Una raya de una línea a rayas o de puntos: se va la línea entera.
-        groups?.let { g ->
-            for (j in strokes.indices.reversed()) {
-                val s = strokes[j]
-                if (s.group != 0L && s.group in g) {
-                    strokes.removeAt(j)
-                    erased.add(j to s)
-                }
-            }
-        }
-        eraseX = eraseXs[n - 1]
-        eraseY = eraseYs[n - 1]
-        if (changed) dry.strokesChanged()
-    }
-
-    /** Si algún tramo del recorrido toca la malla de [s]. */
-    private fun eraserHits(s: InkStroke, n: Int, r: Float): Boolean {
-        var ax = eraseX
-        var ay = eraseY
-        for (k in 0 until n) {
-            val bx = eraseXs[k]
-            val by = eraseYs[k]
-            if (eraserTouches(s, ax, ay, bx, by, r)) return true
-            ax = bx
-            ay = by
-        }
-        return false
-    }
-
-    /**
-     * Goma parcial sobre el trazo que está en [index] y sobre los pedazos que lo van reemplazando.
-     * Cada muestra se aplica en orden, como antes, pero sin volver a recorrer el resto de la nota
-     * ni reconstruir las tandas hasta el final del evento.
-     */
-    private fun erasePartial(index: Int, n: Int, r: Float): Boolean {
-        var start = index
-        var end = index
-        var px = eraseX
-        var py = eraseY
-        var changed = false
-        for (k in 0 until n) {
-            val x = eraseXs[k]
-            val y = eraseYs[k]
-            var j = end
-            while (j >= start) {
-                val s = strokes[j]
-                val pieces = if (eraserTouches(s, px, py, x, y, r)) cut(s, px, py, x, y, r) else null
-                if (pieces == null) {
-                    j--
-                    continue
-                }
-                // Se cambia el trazo por los pedazos que quedan afuera de la goma.
-                if (s.group != 0L) cutGroups.add(s.group)
-                strokes.removeAt(j)
-                cutEdits.add(History.Remove(strokes, listOf(j to s)))
-                if (pieces.isNotEmpty()) {
-                    strokes.addAll(j, pieces)
-                    cutEdits.add(History.Insert(strokes, j, pieces))
-                    end += pieces.size - 1
-                } else {
-                    end -= 1
-                }
-                changed = true
-                // Los pedazos nuevos son de esta misma muestra: no se vuelven a cortar con ella.
-                j--
-            }
-            px = x
-            py = y
-        }
-        return changed
-    }
-
-    /**
-     * La goma, de (ax, ay) a (bx, by), toca la malla. La caja es la del punto de llegada; el
-     * segmento cubre el tramo desde el punto anterior. Sin movimiento no hay segmento, igual que
-     * antes.
-     */
-    private fun eraserTouches(s: InkStroke, ax: Float, ay: Float, bx: Float, by: Float, r: Float): Boolean {
-        val left = min(ax, bx) - r
-        val top = min(ay, by) - r
-        val right = max(ax, bx) + r
-        val bottom = max(ay, by) + r
-        if (!s.intersects(left, top, right, bottom)) return false
-        val shape = s.stroke?.shape ?: return false
-        eraseCenter.x = bx
-        eraseCenter.y = by
-        eraseBox.populateFromCenterAndDimensions(eraseCenter, 2 * r, 2 * r)
-        if (eraseBox.intersects(shape, AffineTransform.IDENTITY)) return true
-        if (abs(bx - ax) + abs(by - ay) > 0f) {
-            eraseSegment.start.x = ax
-            eraseSegment.start.y = ay
-            eraseSegment.end.x = bx
-            eraseSegment.end.y = by
-            if (eraseSegment.intersects(shape, AffineTransform.IDENTITY)) return true
-        }
-        return false
-    }
-
-    /**
-     * Los pedazos de `s` que quedan fuera de la goma (que pasó de (ax, ay) a (bx, by) con radio
-     * `r`), con la misma pluma; null si la goma no llega a tocar ningún punto del trazo.
-     */
-    private fun cut(s: InkStroke, ax: Float, ay: Float, bx: Float, by: Float, r: Float): List<InkStroke>? {
-        val stroke = s.stroke ?: return null
-        val inputs = stroke.inputs
-        val p = StrokeInput()
-        val points = ArrayList<Cut.Point>(inputs.size)
-        for (k in 0 until inputs.size) {
-            inputs.populate(k, p)
-            points.add(Cut.Point(p.x, p.y, p.elapsedTimeMillis.toFloat(), p.pressure, p.tiltRadians, p.orientationRadians))
-        }
-        // La goma "llega" hasta el borde de la tinta, no sólo hasta el centro de la línea.
-        val reach = r + s.size * 0.5f
-        val step = (min(r, s.size) / 2f).coerceAtLeast(0.3f)
-        val parts = Cut.outside(points, ax, ay, bx, by, reach, step) ?: return null
-        return rebuild(s, stroke, parts)
-    }
-
-    private fun endErase() {
-        erasing = false
-        if (erased.isNotEmpty()) listener?.onStrokesErased(ArrayList(erased))
-        erased.clear()
-        // Una línea a rayas cortada por la mitad queda en dos líneas.
-        if (cutGroups.isNotEmpty()) splitBrokenLines(cutGroups)?.let(cutEdits::add)
-        cutGroups.clear()
-        if (cutEdits.isNotEmpty()) listener?.onEdited(History.Group(ArrayList(cutEdits)))
-        cutEdits.clear()
-        setCursor(hover?.takeIf { wantsEraserNow() }) // si el lápiz sigue cerca, sigue el cursor
-    }
-
-    private fun setCursor(p: PointF?) {
-        if (p == null) setCursor(Float.NaN, Float.NaN) else setCursor(p.x, p.y)
-    }
-
-    /**
-     * Mueve o esconde el círculo del borrador. No reserva un punto por evento. Si el círculo ya
-     * estaba y no se movió más de [CURSOR_SLOP_PX], no se redibuja: un hover quieto no tiene que
-     * volver a armar baldosas ni la foto de la tinta. Sólo se invalida la capa del círculo.
-     */
-    private fun setCursor(x: Float, y: Float) {
-        val show = !x.isNaN()
-        val had = cursor != null
-        if (!show && !had) return
-        val radius = eraserRadius
-        if (show && had && radius == cursorRadius && hypot(x - cursorPoint.x, y - cursorPoint.y) <= CURSOR_SLOP_PX) return
-        if (show) {
-            cursorPoint.set(x, y)
-            cursor = cursorPoint
-            cursorRadius = radius
-        } else {
-            cursor = null
-        }
-        cursorLayer.invalidate()
-    }
-
     /** Sólo el círculo del borrador. Así un hover no vuelve a grabar las baldosas ni la tinta. */
-    private inner class CursorLayer(context: Context) : View(context) {
+    internal inner class CursorLayer(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1.5f * density
@@ -2164,7 +927,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     // --- Lazo ---
 
     /** Lo elegido: objetos que están en las listas de la nota. */
-    private class Selection(
+    internal class Selection(
         val strokes: List<InkStroke>,
         val images: List<NoteImage>,
         val texts: List<NoteText>,
@@ -2197,47 +960,47 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     /** Lo elegido mientras se arrastra: fuera de la nota, con la transformación `t`. */
-    private class Lifted(val removed: List<History.Edit>, val node: RenderNode, val bounds: RectF) {
+    internal class Lifted(val removed: List<History.Edit>, val node: RenderNode, val bounds: RectF) {
         var t = Transform()
     }
 
     /** Lo que se agrega a la nota cuando terminan de armarse las mallas y de copiarse los medios. */
-    private class Added(val strokes: List<InkStroke>, val images: List<NoteImage>, val texts: List<NoteText>, val widgets: List<Widget>)
+    internal class Added(val strokes: List<InkStroke>, val images: List<NoteImage>, val texts: List<NoteText>, val widgets: List<Widget>)
 
     /** Copias que se arman en segundo plano; al terminar se agregan con [apply]. */
-    private class Pending(val task: FutureTask<Added>, val apply: (Added) -> Unit)
+    internal class Pending(val task: FutureTask<Added>, val apply: (Added) -> Unit)
 
     /**
      * Cierre de lazo que todavía está contando puntos. Cada cambio de selección lo deja viejo, así
      * un resultado que llega tarde no pisa lo que el usuario eligió después.
      */
-    private var lassoPick = 0
+    internal var lassoPick = 0
 
-    private var selection: Selection? = null
+    internal var selection: Selection? = null
         set(value) {
             lassoPick++
             field = value?.takeUnless { it.isEmpty }
             dry.invalidate()
             listener?.onSelectionChanged()
         }
-    private var lifted: Lifted? = null
-    private var pending: Pending? = null
-    private var lassoPath: Floats? = null
-    private var lassoLength = 0f
-    private var lassoX = 0f
-    private var lassoY = 0f
+    internal var lifted: Lifted? = null
+    internal var pending: Pending? = null
+    internal var lassoPath: Floats? = null
+    internal var lassoLength = 0f
+    internal var lassoX = 0f
+    internal var lassoY = 0f
 
-    private var gesture = NONE
-    private var gesturePointer = NONE
-    private var gestureX = 0f
-    private var gestureY = 0f
-    private var gestureMoved = false
+    internal var gesture = NONE
+    internal var gesturePointer = NONE
+    internal var gestureX = 0f
+    internal var gestureY = 0f
+    internal var gestureMoved = false
 
     /** Borde del recuadro de texto que se está arrastrando: 1 izquierda, 2 derecha, 4 arriba, 8 abajo. */
-    private var hitEdge = 0
-    private var resizeEdge = 0
-    private var resizeText: NoteText? = null
-    private val resizeBox = RectF()
+    internal var hitEdge = 0
+    internal var resizeEdge = 0
+    internal var resizeText: NoteText? = null
+    internal val resizeBox = RectF()
 
     val hasSelection get() = selection != null
 
@@ -2257,42 +1020,9 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     /** Se está moviendo lo elegido: lo que está en las listas de la nota no está completo. */
     val busy get() = lifted != null || pending != null
 
-    private val corners = FloatArray(8)
+    internal val corners = FloatArray(8)
 
-    /**
-     * Las cuatro esquinas de lo elegido en la pantalla (con su margen), giradas si se está girando:
-     * arriba a la izquierda, arriba a la derecha, abajo a la derecha, abajo a la izquierda.
-     */
-    private fun selectionCorners(out: FloatArray): Boolean {
-        val sel = selection ?: return false
-        val pad = SELECTION_PAD * density / camera.scale
-        val box = if (resizeText != null) resizeBox else sel.bounds
-        val l = box.left - pad
-        val t = box.top - pad
-        val r = box.right + pad
-        val b = box.bottom + pad
-        val tr = lifted?.t ?: Transform()
-        val xs = floatArrayOf(l, r, r, l)
-        val ys = floatArrayOf(t, t, b, b)
-        for (k in 0..3) {
-            out[2 * k] = screenX(tr.x(xs[k], ys[k]))
-            out[2 * k + 1] = screenY(tr.y(xs[k], ys[k]))
-        }
-        return true
-    }
-
-    /** Dónde va la manija para girar: arriba del borde superior, hacia afuera. */
-    private fun rotateHandle(c: FloatArray, out: PointF) {
-        val mx = (c[0] + c[2]) / 2
-        val my = (c[1] + c[3]) / 2
-        val cx = (c[0] + c[4]) / 2
-        val cy = (c[1] + c[5]) / 2
-        val d = hypot(mx - cx, my - cy).takeIf { it > 0f } ?: 1f
-        val off = ROTATE_OFFSET * density
-        out.set(mx + (mx - cx) / d * off, my + (my - cy) / d * off)
-    }
-
-    private val handle = PointF()
+    internal val handle = PointF()
 
     /** El rectángulo de lo elegido en la pantalla, con su margen y la manija de girar. */
     fun selectionScreenBounds(out: RectF): Boolean {
@@ -2302,9 +1032,6 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         for (k in 0..3) out.union(corners[2 * k], corners[2 * k + 1])
         return true
     }
-
-    private fun screenX(x: Float) = x * camera.scale + camera.tx
-    private fun screenY(y: Float) = y * camera.scale + camera.ty
 
     fun clearSelection() {
         if (gesture == RESIZE) {
@@ -2479,24 +1206,11 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         )
     }
 
-    private fun startLasso(sx: Float, sy: Float) {
-        clearSelection()
-        lassoPath = Floats().apply { add(camera.toWorldX(sx), camera.toWorldY(sy)) }
-        lassoLength = 0f
-        lassoX = sx
-        lassoY = sy
-        lassoStartX = sx
-        lassoStartY = sy
-        removeCallbacks(lassoHold)
-        postDelayed(lassoHold, LONG_PRESS_MS)
-        dry.invalidate()
-    }
-
-    private var lassoStartX = 0f
-    private var lassoStartY = 0f
+    internal var lassoStartX = 0f
+    internal var lassoStartY = 0f
 
     /** El lápiz quieto con el lazo: no es un lazo, es para pegar. */
-    private val lassoHold = Runnable {
+    internal val lassoHold = Runnable {
         if (lassoPath == null || lassoLength >= TAP_SLOP * density) return@Runnable
         lassoPath = null
         dry.invalidate()
@@ -2505,422 +1219,17 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     /** Lo mismo con un dedo. */
-    private val fingerHold = Runnable {
+    internal val fingerHold = Runnable {
         if (tapPointer == NONE || (mode != Mode.LASSO && mode != Mode.CAPTURE) || fingers.size != 1) return@Runnable
         tapPointer = NONE
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         listener?.onLassoLongPress(tapX, tapY, camera.toWorldX(tapX), camera.toWorldY(tapY))
     }
 
-    private fun addLassoPoint(sx: Float, sy: Float) {
-        lassoLength += hypot(sx - lassoX, sy - lassoY)
-        if (lassoLength >= TAP_SLOP * density) removeCallbacks(lassoHold)
-        lassoX = sx
-        lassoY = sy
-        lassoPath?.add(camera.toWorldX(sx), camera.toWorldY(sy))
-    }
-
-    private fun finishLasso() {
-        val path = lassoPath ?: return
-        mergeFresh()
-        if (lassoLength < TAP_SLOP * density) {
-            selectAt(camera.toWorldX(lassoX), camera.toWorldY(lassoY))
-            return
-        }
-        val lasso = Lasso(path.toArray())
-        val f = lassoFilter
-        // La caja alcanza para descartar casi todo. Los puntos se miran después, fuera de este hilo.
-        val candidates = ArrayList<InkStroke>()
-        for (s in strokes) {
-            if (f.accepts(s.tool) && !s.left.isNaN() && lasso.intersects(s.left, s.top, s.right, s.bottom)) {
-                candidates.add(s)
-            }
-        }
-        val chosenImages = if (f.images) images.filter { !it.locked && lasso.contains(it.centerX, it.centerY) } else emptyList()
-        val chosenTexts = if (f.texts) texts.filter { Elements.textBounds(it).let { b -> lasso.contains(b.centerX(), b.centerY()) } } else emptyList()
-        val chosenWidgets = if (f.widgets) widgets.filter { lasso.contains(it.centerX, it.centerY) } else emptyList()
-        if (candidates.isEmpty()) {
-            selection = Selection(emptyList(), chosenImages, chosenTexts, chosenWidgets)
-            return
-        }
-        // Ni se decodifica un arreglo de puntos por trazo ni se hace en el hilo de la pantalla.
-        // La regla sigue siendo la misma: adentro al menos la mitad de los puntos.
-        val token = ++lassoPick
-        selectionWork.execute {
-            val chosen = ArrayList<InkStroke>(candidates.size)
-            for (s in candidates) if (lasso.containsMostOf(s.encoded())) chosen.add(s)
-            post {
-                if (token != lassoPick) return@post
-                selection = Selection(
-                    stillThere(chosen, strokes),
-                    stillThere(chosenImages, images),
-                    stillThere(chosenTexts, texts),
-                    stillThere(chosenWidgets, widgets),
-                )
-            }
-        }
-    }
-
-    /** Lo elegido que sigue en la nota cuando el conteo de puntos termina. */
-    private fun <T> stillThere(picked: List<T>, live: List<T>): List<T> {
-        if (picked.isEmpty()) return picked
-        val have = Collections.newSetFromMap(IdentityHashMap<T, Boolean>(live.size * 2 + 1))
-        have.addAll(live)
-        return picked.filter { it in have }
-    }
-
-    /** Un toque con el lazo elige lo que está debajo: un texto, un trazo, un widget o una imagen. */
-    private fun selectAt(x: Float, y: Float) {
-        val f = lassoFilter
-        val r = TAP_SLOP * density / camera.scale
-        if (f.texts) texts.lastOrNull { Elements.textBounds(it).contains(x, y) }?.let {
-            selection = Selection(emptyList(), emptyList(), listOf(it), emptyList())
-            return
-        }
-        val box = ImmutableBox.fromCenterAndDimensions(ImmutableVec(x, y), 2 * r, 2 * r)
-        strokes.lastOrNull { s ->
-            f.accepts(s.tool) && s.intersects(x - r, y - r, x + r, y + r) &&
-                s.stroke?.shape?.let { box.intersects(it, AffineTransform.IDENTITY) } == true
-        }?.let {
-            selection = Selection(listOf(it), emptyList(), emptyList(), emptyList())
-            return
-        }
-        if (f.widgets) widgets.lastOrNull { it.contains(x, y) }?.let {
-            selection = Selection(emptyList(), emptyList(), emptyList(), listOf(it))
-            return
-        }
-        if (f.images) images.lastOrNull { !it.locked && imageContains(it, x, y) }?.let {
-            selection = Selection(emptyList(), listOf(it), emptyList(), emptyList())
-            return
-        }
-        selection = null
-    }
-
-    /** Si (x, y) cae dentro de la imagen, girada o no. */
-    private fun imageContains(i: NoteImage, x: Float, y: Float): Boolean {
-        val back = Transform.rotation(-Math.toRadians(i.rotation.toDouble()).toFloat(), i.centerX, i.centerY)
-        val lx = back.x(x, y)
-        val ly = back.y(x, y)
-        return lx in i.left..i.left + i.width && ly in i.top..i.top + i.height
-    }
-
-    /** El audio o video en (x, y) del mundo, si hay. */
-    private fun mediaAt(x: Float, y: Float) = widgets.lastOrNull { it is Media && it.contains(x, y) } as Media?
-
-    /** Qué toca un dedo o el lápiz en (sx, sy): una manija, lo elegido o nada. */
-    private fun selectionHit(sx: Float, sy: Float): Int {
-        if (pending != null || !selectionCorners(corners)) return NONE
-        rotateHandle(corners, handle)
-        val touch = HANDLE_TOUCH * density
-        if (hypot(sx - handle.x, sy - handle.y) < touch) return ROTATE
-        val edge = textResizeEdge(sx, sy)
-        if (edge != 0) {
-            hitEdge = edge
-            return RESIZE
-        }
-        if (hypot(sx - corners[4], sy - corners[5]) < touch) return SCALE
-        // Adentro del rectángulo (girado), con un poco de margen.
-        val lasso = Lasso(corners)
-        if (lasso.contains(sx, sy)) return MOVE
-        val margin = SELECTION_PAD * density
-        for (k in 0..3) {
-            val ax = corners[2 * k]
-            val ay = corners[2 * k + 1]
-            val bx = corners[(2 * k + 2) % 8]
-            val by = corners[(2 * k + 3) % 8]
-            if (segmentDistance(sx, sy, ax, ay, bx, by) < margin) return MOVE
-        }
-        return NONE
-    }
-
-    /**
-     * Si (sx, sy) cae en un borde o una esquina del recuadro de un texto elegido, qué bordes mueve
-     * (1 izquierda, 2 derecha, 4 arriba, 8 abajo). 0 si no es un texto solo o no tocó un borde.
-     */
-    private fun textResizeEdge(sx: Float, sy: Float): Int {
-        val t = selectedText ?: return 0
-        if (selection?.count != 1) return 0
-        val box = if (resizeText === t) resizeBox else RectF(t.left, t.top, t.left + t.width, t.top + t.height)
-        val l = screenX(box.left)
-        val top = screenY(box.top)
-        val r = screenX(box.right)
-        val b = screenY(box.bottom)
-        val touch = HANDLE_TOUCH * density
-        val spots = arrayOf(
-            floatArrayOf(l, top, 5f),
-            floatArrayOf((l + r) / 2f, top, 4f),
-            floatArrayOf(r, top, 6f),
-            floatArrayOf(r, (top + b) / 2f, 2f),
-            floatArrayOf(r, b, 10f),
-            floatArrayOf((l + r) / 2f, b, 8f),
-            floatArrayOf(l, b, 9f),
-            floatArrayOf(l, (top + b) / 2f, 1f),
-        )
-        var best = 0
-        var bestD = touch
-        for (s in spots) {
-            val d = hypot(sx - s[0], sy - s[1])
-            if (d < bestD) {
-                bestD = d
-                best = s[2].toInt()
-            }
-        }
-        return best
-    }
-
-    /** El texto tal como se está viendo: con el recuadro nuevo mientras se arrastra un borde. */
-    private fun shownText(t: NoteText): NoteText {
-        val live = resizeText
-        if (live !== t) return t
-        return NoteText(resizeBox.left, resizeBox.top, resizeBox.width().coerceAtLeast(1f), resizeBox.height().coerceAtLeast(1f), t.text, t.size, t.color, t.font, t.clip)
-    }
-
-    private fun moveTextResize(sx: Float, sy: Float) {
-        val t = resizeText ?: return
-        if (!gestureMoved) {
-            if (hypot(sx - gestureX, sy - gestureY) < TOUCH_SLOP * density) return
-            gestureMoved = true
-        }
-        val x = camera.toWorldX(sx)
-        val y = camera.toWorldY(sy)
-        val minW = max(t.size * 2f, 48f)
-        val minH = max(t.size * 1.3f, 28f)
-        var l = t.left
-        var r = t.left + t.width
-        var top = t.top
-        var b = t.top + t.height
-        if (resizeEdge and 1 != 0) l = min(x, r - minW)
-        if (resizeEdge and 2 != 0) r = max(x, l + minW)
-        if (resizeEdge and 4 != 0) top = min(y, b - minH)
-        if (resizeEdge and 8 != 0) b = max(y, top + minH)
-        resizeBox.set(l, top, r, b)
-        dry.zoomDirty = true
-        dry.invalidate()
-        listener?.onSelectionChanged()
-    }
-
-    private fun segmentDistance(px: Float, py: Float, ax: Float, ay: Float, bx: Float, by: Float): Float {
-        val dx = bx - ax
-        val dy = by - ay
-        val l2 = dx * dx + dy * dy
-        val t = if (l2 == 0f) 0f else (((px - ax) * dx + (py - ay) * dy) / l2).coerceIn(0f, 1f)
-        return hypot(px - (ax + t * dx), py - (ay + t * dy))
-    }
-
-    private fun startGesture(kind: Int, id: Int, sx: Float, sy: Float) {
-        removeCallbacks(merge)
-        gesture = kind
-        gesturePointer = id
-        gestureX = sx
-        gestureY = sy
-        gestureMoved = false
-        if (kind == RESIZE) {
-            val t = selectedText ?: return
-            resizeText = t
-            resizeBox.set(t.left, t.top, t.left + t.width, t.top + t.height)
-            resizeEdge = hitEdge
-        }
-    }
-
-    private fun moveGesture(e: MotionEvent) {
-        val i = e.findPointerIndex(gesturePointer)
-        if (i < 0) return
-        val sx = e.getX(i)
-        val sy = e.getY(i)
-        if (gesture == RESIZE) {
-            moveTextResize(sx, sy)
-            return
-        }
-        if (!gestureMoved) {
-            if (hypot(sx - gestureX, sy - gestureY) < TOUCH_SLOP * density) return
-            gestureMoved = true
-            lift()
-        }
-        val l = lifted ?: return
-        val b = l.bounds
-        l.t = when (gesture) {
-            MOVE -> Transform.translation((sx - gestureX) / camera.scale, (sy - gestureY) / camera.scale)
-            SCALE -> {
-                // Se agranda desde la esquina opuesta, sin deformar: cuenta cuánto avanzó el lápiz
-                // a lo largo de la diagonal.
-                val hx = b.width()
-                val hy = b.height()
-                val px = camera.toWorldX(sx) - b.left
-                val py = camera.toWorldY(sy) - b.top
-                val startX = camera.toWorldX(gestureX) - b.left
-                val startY = camera.toWorldY(gestureY) - b.top
-                val base = startX * hx + startY * hy
-                if (base <= 0f) return
-                val minA = MIN_SELECTION * density / camera.scale / max(max(hx, hy), 1f)
-                Transform.scale(((px * hx + py * hy) / base).coerceIn(minA, MAX_SCALE), b.left, b.top)
-            }
-            else -> {
-                // Gira alrededor del centro lo que giró el lápiz; cerca de un ángulo recto se pega.
-                val cx = b.centerX()
-                val cy = b.centerY()
-                val a0 = atan2(camera.toWorldY(gestureY) - cy, camera.toWorldX(gestureX) - cx)
-                val a1 = atan2(camera.toWorldY(sy) - cy, camera.toWorldX(sx) - cx)
-                var angle = a1 - a0
-                val quarter = (Math.PI / 2).toFloat()
-                val nearest = Math.round(angle / quarter) * quarter
-                if (abs(angle - nearest) < Math.toRadians(ROTATE_SNAP).toFloat()) angle = nearest
-                Transform.rotation(angle, cx, cy)
-            }
-        }
-        dry.invalidate()
-        listener?.onSelectionChanged()
-    }
-
-    private fun endGesture() {
-        if (gesture == RESIZE) {
-            val moved = gestureMoved
-            val t = resizeText
-            gesturePointer = NONE
-            gesture = NONE
-            resizeText = null
-            if (t != null && moved) {
-                val w = resizeBox.width().coerceAtLeast(1f)
-                val h = resizeBox.height().coerceAtLeast(1f)
-                replaceSelectedText(NoteText(resizeBox.left, resizeBox.top, w, h, t.text, t.size, t.color, t.font, t.clip))
-            } else {
-                dry.invalidate()
-            }
-            return
-        }
-        gesturePointer = NONE
-        gesture = NONE
-        if (lifted != null) commitLift()
-        // Un toque (sin arrastrar) sobre un audio o video elegido lo reproduce.
-        if (!gestureMoved) mediaAt(camera.toWorldX(gestureX), camera.toWorldY(gestureY))?.let { listener?.onMediaTap(it) }
-    }
-
-    /** Saca lo elegido de la nota y lo graba aparte para arrastrarlo. */
-    private fun lift() {
-        val sel = selection ?: return
-        mergeFresh()
-        val removed = listOfNotNull(
-            removeFrom(strokes, sel.strokes), removeFrom(images, sel.images),
-            removeFrom(texts, sel.texts), removeFrom(widgets, sel.widgets),
-        )
-        val b = RectF(sel.bounds)
-        val node = RenderNode("tinta-seleccion").apply { clipToBounds = false }
-        val left = floor(b.left).toInt()
-        val top = floor(b.top).toInt()
-        node.setPosition(left, top, ceil(b.right).toInt() + 1, ceil(b.bottom).toInt() + 1)
-        val rc = node.beginRecording()
-        rc.translate(-left.toFloat(), -top.toFloat())
-        for (img in sel.images) ImageCache.get(img.file) {}?.let { Elements.drawImage(rc, img, it) }
-        for (w in sel.widgets) dry.painter.draw(rc, w, dark) { f -> ImageCache.get(f) {} }
-        val m = Matrix().apply { setScale(camera.scale, camera.scale) }
-        InkDraw.use { r ->
-            paintInk(sel.strokes) { s -> r.draw(rc, s.display(dark) ?: return@paintInk, m) }
-        }
-        for (t in sel.texts) Elements.drawText(rc, t, dry.textPaint, Appearance.ink(t.color, Tool.PEN, dark))
-        node.endRecording()
-        lifted = Lifted(removed, node, b)
-        dry.strokesChanged()
-        // También si sólo hay tinta: si no, la baldosa sigue mostrando el original hasta soltar.
-        dry.damage(b)
-    }
-
-    /** Al soltar: si se movió, se arman las copias movidas; si no, todo vuelve a su lugar. */
-    private fun commitLift() {
-        val l = lifted ?: return
-        val sel = selection
-        if (sel == null || l.t.isIdentity) {
-            for (edit in l.removed.asReversed()) edit.undo()
-            endLift()
-            dry.strokesChanged()
-            dry.damage(l.bounds)
-            return
-        }
-        addTransformed(sel.strokes, sel.images, sel.texts, sel.widgets, l.t, l.removed)
-    }
-
-    private fun endLift() {
-        lifted?.node?.discardDisplayList()
-        lifted = null
-        dry.invalidate()
-    }
-
-    /**
-     * Agrega a la nota copias de esas cosas transformadas con `t` y las deja elegidas. `before`
-     * son los cambios ya hechos que van en el mismo paso de deshacer (sacar los originales, al
-     * mover). Las mallas se arman y los medios de otra nota se copian a esta en segundo plano;
-     * mientras tanto, si se estaba arrastrando, se sigue viendo lo arrastrado.
-     */
-    private fun addTransformed(
-        source: List<InkStroke>,
-        sourceImages: List<NoteImage>,
-        sourceTexts: List<NoteText>,
-        sourceWidgets: List<Widget>,
-        t: Transform,
-        before: List<History.Edit>,
-        copies: Boolean = false,
-    ) {
-        val dir = mediaDir
-        val task = FutureTask(Callable {
-            val moved = Work.map(source) { it.transformedBuilt(t) }
-            // Una copia no es la misma línea: borrar la copia no tiene que borrar el original.
-            if (copies) {
-                val renamed = HashMap<Long, Long>()
-                for (s in moved) if (s.group != 0L) s.group = renamed.getOrPut(s.group) { InkStroke.newGroup() }
-            }
-            InkDraw.warmNow(moved)
-            val movedImages = sourceImages.map { i -> i.transformed(t).let { if (dir != null) it.withFile(NoteStore.copyMedia(it.file, dir)) else it } }
-            val movedWidgets = sourceWidgets.map { w -> w.transformed(t).let { if (dir != null) it.withFiles { f -> NoteStore.copyMedia(f, dir) } else it } }
-            Added(moved, movedImages, sourceTexts.map { it.transformed(t) }, movedWidgets)
-        })
-        val oldBounds = lifted?.bounds
-        val p = Pending(task) { a ->
-            strokes.addAll(a.strokes)
-            images.addAll(a.images)
-            texts.addAll(a.texts)
-            widgets.addAll(a.widgets)
-            val edits = ArrayList(before)
-            if (a.strokes.isNotEmpty()) edits.add(History.Add(strokes, a.strokes))
-            if (a.images.isNotEmpty()) edits.add(History.Add(images, a.images))
-            if (a.texts.isNotEmpty()) edits.add(History.Add(texts, a.texts))
-            if (a.widgets.isNotEmpty()) edits.add(History.Add(widgets, a.widgets))
-            if (!copies) separateMoved(a.strokes)?.let(edits::add)
-            endLift()
-            listener?.onEdited(History.Group(edits))
-            selection = Selection(a.strokes, a.images, a.texts, a.widgets)
-            dry.strokesChanged()
-            selection?.let { dry.damage(it.bounds) }
-            oldBounds?.let { dry.damage(it) }
-        }
-        pending = p
-        selectionWork.execute {
-            task.run()
-            post { complete(p) }
-        }
-    }
-
-    private fun complete(p: Pending) {
-        if (pending !== p) return
-        pending = null
-        val added = runCatching { p.task.get() }.getOrElse {
-            shifting = false
-            // No debería pasar: si no se pudieron armar, lo sacado vuelve a su lugar.
-            lifted?.let { l -> for (edit in l.removed.asReversed()) edit.undo() }
-            endLift()
-            dry.strokesChanged()
-            return
-        }
-        p.apply(added)
-    }
-
-    private fun <T> removeFrom(list: MutableList<T>, items: List<T>): History.Remove<T>? {
-        if (items.isEmpty()) return null
-        val chosen = Collections.newSetFromMap(IdentityHashMap<T, Boolean>()).apply { addAll(items) }
-        return History.removeAt(list, list.indices.filter { list[it] in chosen })
-    }
-
     // --- Pasar de hoja con dos dedos ---
 
     /** Gesto de dos dedos que puede terminar en un pase de hoja. */
-    private class Flip(
+    internal class Flip(
         val page: Int,
         val tx: Float,
         val ty: Float,
@@ -2935,17 +1244,17 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         var velocity: Float = 0f,
     )
 
-    private class FlipAnim(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val t0: Long)
+    internal class FlipAnim(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val t0: Long)
 
-    private var flip: Flip? = null
-    private var flipAnim: FlipAnim? = null
+    internal var flip: Flip? = null
+    internal var flipAnim: FlipAnim? = null
 
     /** Quedó un dedo después de pasar la hoja: no arrastra la vista hasta que se levanta. */
-    private var suppressPan = false
+    internal var suppressPan = false
 
-    private val flipShade = Paint().apply { color = 0x28000000 }
+    internal val flipShade = Paint().apply { color = 0x28000000 }
 
-    private val flipTick: Runnable = Runnable {
+    internal val flipTick: Runnable = Runnable {
         val a = flipAnim ?: return@Runnable
         val t = ((System.nanoTime() - a.t0) / FLIP_NS.toFloat()).coerceIn(0f, 1f)
         val e = 1f - (1f - t) * (1f - t)
@@ -2960,153 +1269,10 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
-    private fun cancelFlipAnim() {
-        flipAnim = null
-        removeCallbacks(flipTick)
-    }
-
-    private fun beginFlip() {
-        if (!pages.paged || fingers.size < 2) return
-        cancelFlipAnim()
-        var sx = 0f
-        var sy = 0f
-        for (p in fingers.values) {
-            sx += p.x
-            sy += p.y
-        }
-        val n = fingers.size
-        val cx = sx / n
-        val cy = sy / n
-        var span = 0f
-        for (p in fingers.values) span += hypot(p.x - cx, p.y - cy)
-        flip = Flip(currentPage(), camera.tx, camera.ty, camera.zoom, cx, cy, span.coerceAtLeast(1f))
-    }
-
-    /**
-     * Dos dedos en el sentido de las hojas: la vista sigue el dedo y, al soltar, pasa a la de al
-     * lado. Un pellizco sigue siendo zoom. Devuelve true si este movimiento ya es un pase de hoja.
-     */
-    private fun trackFlip(n: Int, nx: Float, ny: Float, span: Float): Boolean {
-        val f = flip ?: return false
-        if (n >= 3) {
-            f.pinch = true
-            if (pull > 0f) resetPull()
-            return false
-        }
-        if (f.pinch) return false
-        val along = if (pages.horizontal) nx - f.x0 else ny - f.y0
-        val across = if (pages.horizontal) ny - f.y0 else nx - f.x0
-        val now = System.nanoTime()
-        val dt = (now - f.lastNs) / 1e9f
-        if (dt > 0.004f) {
-            f.velocity = (along - f.along) / dt
-            f.lastNs = now
-        }
-        f.along = along
-        val ratio = span / f.span0
-        val pinching = ratio > 1.07f || ratio < 0.93f
-        if (!f.decided) {
-            if (pinching) {
-                f.pinch = true
-                return false
-            }
-            if (abs(along) > FLIP_ARM_DP * density && abs(along) > abs(across) * 1.2f) f.decided = true
-            else return false
-        }
-        // Hacia adelante desde la última hoja no hay a dónde pasar: cuesta, y aparece el «+».
-        if (along < 0f && f.page >= pageCount - 1) {
-            if (pull <= 0f) pullLimit = min(endOnScreen(f.tx, f.ty), restLimit())
-            pull = -along
-            updatePullArmed()
-            val back = -pull * PULL_RESIST
-            if (pages.horizontal) camera.set(f.tx + back, f.ty, f.zoom) else camera.set(f.tx, f.ty + back, f.zoom)
-            return true
-        }
-        if (pull > 0f) resetPull()
-        val pagePx = pages.step * camera.scale
-        val follow = along.coerceIn(-pagePx * FLIP_FOLLOW, pagePx * FLIP_FOLLOW)
-        if (pages.horizontal) camera.set(f.tx + follow, f.ty, f.zoom) else camera.set(f.tx, f.ty + follow, f.zoom)
-        return true
-    }
-
-    private fun finishFlip() {
-        val f = flip ?: return
-        flip = null
-        val pulled = pull > 0f
-        val adding = pulled && pullArmed
-        if (pulled) resetPull()
-        if (!f.decided || f.pinch || !pages.paged) return
-        // Se tiró hasta llenar el «+»: una hoja nueva, y se pasa a ella.
-        if (adding) addBlankPage()
-        val pagePx = pages.step * camera.scale
-        val threshold = min(FLIP_COMMIT_DP * density, pagePx * 0.18f)
-        val fling = abs(f.velocity) > 1400f
-        val next = f.along < -threshold || (fling && f.velocity < -700f && f.along < 0f)
-        val prev = f.along > threshold || (fling && f.velocity > 700f && f.along > 0f)
-        val target = when {
-            adding -> f.page + 1
-            pulled -> f.page
-            next -> (f.page + 1).coerceAtMost(pageCount - 1)
-            prev -> (f.page - 1).coerceAtLeast(0)
-            else -> f.page
-        }
-        if (target != f.page) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        val delta = (pages.pageStart(f.page) - pages.pageStart(target)) * (f.zoom * density)
-        val x1 = if (pages.horizontal) f.tx + delta else f.tx
-        val y1 = if (pages.horizontal) f.ty else f.ty + delta
-        startFlipAnim(camera.tx, camera.ty, x1, y1)
-    }
-
-    private fun startFlipAnim(x0: Float, y0: Float, x1: Float, y1: Float) {
-        if (x0 == x1 && y0 == y1) {
-            flipAnim = null
-            listener?.onViewportChanged()
-            dry.invalidate()
-            return
-        }
-        flipAnim = FlipAnim(x0, y0, x1, y1, System.nanoTime())
-        postOnAnimation(flipTick)
-    }
-
-    /** Una franja suave en el borde por donde entra la hoja. Una sola recta por cuadro. */
-    private fun drawFlipShade(canvas: Canvas) {
-        if (!pages.paged) return
-        val drag = flip?.takeIf { it.decided && !it.pinch }
-        val anim = flipAnim
-        if (drag == null && anim == null) return
-        val pagePx = (pages.step * camera.scale).coerceAtLeast(1f)
-        val along = if (anim != null) {
-            val axis = if (pages.horizontal) camera.tx else camera.ty
-            val target = if (pages.horizontal) anim.x1 else anim.y1
-            axis - target
-        } else {
-            drag?.along ?: 0f
-        }
-        val forward = if (anim != null) {
-            if (pages.horizontal) anim.x1 < anim.x0 else anim.y1 < anim.y0
-        } else {
-            along < 0f
-        }
-        val mag = (abs(along) / pagePx).coerceIn(0f, FLIP_FOLLOW) / FLIP_FOLLOW
-        if (mag < 0.02f) return
-        val depth = 28f * density * mag
-        flipShade.color = ((48 * mag).toInt().coerceIn(0, 48) shl 24)
-        val next = forward
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (pages.horizontal) {
-            if (next) canvas.drawRect(w - depth, 0f, w, h, flipShade) else canvas.drawRect(0f, 0f, depth, h, flipShade)
-        } else if (next) {
-            canvas.drawRect(0f, h - depth, w, h, flipShade)
-        } else {
-            canvas.drawRect(0f, 0f, w, depth, flipShade)
-        }
-    }
-
     // --- Hojas ---
 
     /** Se están corriendo las hojas (en segundo plano). */
-    private var shifting = false
+    internal var shifting = false
 
     /** La hoja que está en el medio de la pantalla. */
     fun currentPage(): Int = pages.pageOf(camera.toWorldX(width / 2f), camera.toWorldY(height / 2f)).coerceIn(0, pageCount - 1)
@@ -3118,107 +1284,14 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
      * se corre sólo [PULL_RESIST] de eso: cuesta, para no agregar hojas sin querer. Al llegar a
      * [PULL_ADD_DP] el «+» se llena; al soltar ahí se agrega una hoja.
      */
-    private var pull = 0f
+    internal var pull = 0f
 
     /** Hasta dónde llega libre el final de la última hoja, en pantalla, sobre el eje de las hojas. */
-    private var pullLimit = 0f
-    private var pullArmed = false
-
-    /** El final de la última hoja en pantalla (abajo, o a la derecha en un cuaderno). */
-    private fun endOnScreen(tx: Float = camera.tx, ty: Float = camera.ty): Float {
-        val last = (pageCount - 1).coerceAtLeast(0)
-        return if (pages.horizontal) tx + (pages.pageLeft(last) + pages.width) * camera.scale
-        else ty + (pages.pageTop(last) + pages.height) * camera.scale
-    }
-
-    /** Dónde descansa el final de la última hoja: un poco antes del borde de la pantalla. */
-    private fun restLimit(): Float = (if (pages.horizontal) width else height) - PULL_REST_DP * density
-
-    /**
-     * Un movimiento `d` de un dedo sobre el eje de las hojas: devuelve cuánto se corre la vista. Libre
-     * hasta que el final de la última hoja llega a su lugar; más allá, cuesta y cuenta como tirón.
-     */
-    private fun pullStep(d: Float): Float {
-        val end = endOnScreen()
-        if (pull <= 0f) {
-            if (d >= 0f) return d
-            val limit = min(restLimit(), end)
-            val next = end + d
-            if (next >= limit) return d
-            pullLimit = limit
-            pull = limit - next
-            updatePullArmed()
-            return (limit - pull * PULL_RESIST) - end
-        }
-        pull -= d
-        if (pull <= 0f) {
-            // Volvió: lo que sobra se mueve libre.
-            val free = -pull
-            resetPull()
-            return pullLimit + free - end
-        }
-        updatePullArmed()
-        return (pullLimit - pull * PULL_RESIST) - end
-    }
-
-    private fun updatePullArmed() {
-        val armed = pull >= PULL_ADD_DP * density
-        if (armed && !pullArmed) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-        pullArmed = armed
-        pullLayer.invalidate()
-    }
-
-    /** Deja de tirar y pone la vista enseguida donde descansa la última hoja (sin animar: empieza otro gesto). */
-    private fun dropPull() {
-        val delta = pullLimit - endOnScreen()
-        resetPull()
-        if (pages.horizontal) camera.set(camera.tx + delta, camera.ty, camera.zoom) else camera.set(camera.tx, camera.ty + delta, camera.zoom)
-        dry.invalidate()
-    }
-
-    /** Deja de tirar sin mover la vista. */
-    private fun resetPull() {
-        pull = 0f
-        pullArmed = false
-        pullLayer.invalidate()
-    }
-
-    /** Al soltar: con el «+» lleno agrega una hoja y la muestra; si no, la vista vuelve a su lugar. */
-    private fun finishPull(commit: Boolean = pullArmed) {
-        if (pull <= 0f) return
-        val limit = pullLimit
-        resetPull()
-        if (!pages.paged) return
-        val tx0 = camera.tx
-        val ty0 = camera.ty
-        if (!commit) {
-            val delta = limit - endOnScreen()
-            if (pages.horizontal) startFlipAnim(tx0, ty0, tx0 + delta, ty0) else startFlipAnim(tx0, ty0, tx0, ty0 + delta)
-            return
-        }
-        val k = pageCount
-        addBlankPage()
-        // La hoja nueva a la vista, al mismo zoom: centrada si entra, si no desde su comienzo.
-        val s = camera.scale
-        val pad = 12 * density
-        if (pages.horizontal) {
-            val x1 = if (pages.width * s <= width) (width - pages.width * s) / 2 - pages.pageLeft(k) * s else pad - pages.pageLeft(k) * s
-            startFlipAnim(tx0, ty0, x1, ty0)
-        } else {
-            val y1 = if (pages.height * s <= height) (height - pages.height * s) / 2 - pages.pageTop(k) * s else pad - pages.pageTop(k) * s
-            startFlipAnim(tx0, ty0, tx0, y1)
-        }
-    }
-
-    /** Una hoja en blanco más al final (se puede deshacer). */
-    private fun addBlankPage() {
-        finishPending()
-        setPages(pages.copy(minPages = pageCount + 1), pages)
-        dry.invalidate()
-    }
+    internal var pullLimit = 0f
+    internal var pullArmed = false
 
     /** El «+» que aparece al tirar más allá de la última hoja, con un aro que se llena. */
-    private inner class PullLayer(context: Context) : View(context) {
+    internal inner class PullLayer(context: Context) : View(context) {
         private val accent = context.getColor(R.color.accent)
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -3443,119 +1516,6 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         }
     }
 
-    /**
-     * Cambia de hoja lo que está escrito: cada cosa (por la hoja donde cae su centro) va a la hoja
-     * `newPage(p)`, o se borra si da null. Lo que no cambia de hoja no se toca. Con `copyFrom`, lo
-     * de esas hojas se queda y además se copia a `newPage`. Las copias corridas se arman en segundo
-     * plano; mientras tanto no se puede escribir.
-     */
-    private fun remapPages(
-        newCount: Int,
-        onDone: () -> Unit,
-        copyFrom: Set<Int> = emptySet(),
-        fillPaper: Pair<Int, Int>? = null,
-        newPage: (Int) -> Int?,
-    ) {
-        if (shifting) return
-        finishPending()
-        clearSelection()
-        mergeFresh()
-        val old = pages
-        val sideways = old.horizontal
-        fun shift(x: Float, y: Float): Float? {
-            val p = old.pageOf(x, y)
-            if (p < 0 || p in copyFrom) return 0f
-            val q = newPage(p) ?: return null
-            return (q - p) * old.step
-        }
-        fun copyOf(x: Float, y: Float): Float? {
-            val p = old.pageOf(x, y)
-            if (p !in copyFrom || p < 0) return null
-            val q = newPage(p) ?: return null
-            val d = (q - p) * old.step
-            return if (d == 0f) null else d
-        }
-        val movedStrokes = ArrayList<Pair<InkStroke, Float>>()
-        val goneStrokes = ArrayList<InkStroke>()
-        val copiedStrokes = ArrayList<Pair<InkStroke, Float>>()
-        for (st in strokes) {
-            if (st.left.isNaN()) continue
-            val midX = (st.left + st.right) / 2
-            val midY = (st.top + st.bottom) / 2
-            val d = shift(midX, midY)
-            if (d == null) goneStrokes.add(st) else if (d != 0f) movedStrokes.add(st to d)
-            copyOf(midX, midY)?.let { copiedStrokes.add(st to it) }
-        }
-        fun <T> split(items: List<T>, x: (T) -> Float, y: (T) -> Float): Triple<List<Pair<T, Float>>, List<T>, List<Pair<T, Float>>> {
-            val moved = ArrayList<Pair<T, Float>>()
-            val gone = ArrayList<T>()
-            val copied = ArrayList<Pair<T, Float>>()
-            for (it in items) {
-                val d = shift(x(it), y(it))
-                if (d == null) gone.add(it) else if (d != 0f) moved.add(it to d)
-                val copy = copyOf(x(it), y(it))
-                if (copy != null) copied.add(it to copy)
-            }
-            return Triple(moved, gone, copied)
-        }
-        val (movedImages, goneImages, copiedImages) = split(images, { it.centerX }, { it.centerY })
-        val (movedTexts, goneTexts, copiedTexts) = split(texts, { Elements.textBounds(it).centerX() }, { Elements.textBounds(it).centerY() })
-        val (movedWidgets, goneWidgets, copiedWidgets) = split(widgets, { it.centerX }, { it.centerY })
-        val new = old.remapSheets(max(1, newCount), newPage, copyFrom, fillPaper)
-        shifting = true
-        val bulk = movedStrokes.size + copiedStrokes.size > WARM_NOW_LIMIT
-        fun slide(d: Float) = Transform.translation(if (sideways) d else 0f, if (sideways) 0f else d)
-        val task = FutureTask(Callable {
-            val strokesCopy = Work.map(movedStrokes) { (st, d) -> st.transformedBuilt(slide(d)) }
-            val strokesDup = Work.map(copiedStrokes) { (st, d) -> st.transformedBuilt(slide(d)) }
-            // Una copia no es la misma línea: borrar una no tiene que borrar la otra.
-            val renamed = HashMap<Long, Long>()
-            for (s in strokesDup) if (s.group != 0L) s.group = renamed.getOrPut(s.group) { InkStroke.newGroup() }
-            val built = strokesCopy + strokesDup
-            // Muchos trazos: las mallas de Android se calientan después, de a poco.
-            if (!bulk) InkDraw.warmNow(built)
-            Added(
-                built,
-                movedImages.map { (i, d) -> i.transformed(slide(d)) } + copiedImages.map { (i, d) -> i.transformed(slide(d)) },
-                movedTexts.map { (t, d) -> t.transformed(slide(d)) } + copiedTexts.map { (t, d) -> t.transformed(slide(d)) },
-                movedWidgets.map { (w, d) -> w.transformed(slide(d)) } + copiedWidgets.map { (w, d) -> w.transformed(slide(d)) },
-            )
-        })
-        val p = Pending(task) { a ->
-            val edits = listOfNotNull(
-                removeFrom(strokes, movedStrokes.map { it.first } + goneStrokes),
-                removeFrom(images, movedImages.map { it.first } + goneImages),
-                removeFrom(texts, movedTexts.map { it.first } + goneTexts),
-                removeFrom(widgets, movedWidgets.map { it.first } + goneWidgets),
-            ).toMutableList<History.Edit>()
-            strokes.addAll(a.strokes)
-            images.addAll(a.images)
-            texts.addAll(a.texts)
-            widgets.addAll(a.widgets)
-            if (a.strokes.isNotEmpty()) edits.add(History.Add(strokes, a.strokes))
-            if (a.images.isNotEmpty()) edits.add(History.Add(images, a.images))
-            if (a.texts.isNotEmpty()) edits.add(History.Add(texts, a.texts))
-            if (a.widgets.isNotEmpty()) edits.add(History.Add(widgets, a.widgets))
-            // Una línea a rayas que cruzaba el lugar de la hoja nueva queda en dos.
-            a.strokes.mapNotNullTo(HashSet()) { it.group.takeIf { g -> g != 0L } }.takeIf { it.isNotEmpty() }?.let { g ->
-                splitBrokenLines(g)?.let(edits::add)
-            }
-            edits.add(History.Change({ setPages(old, null) }, { setPages(new, null) }))
-            setPages(new, null)
-            listener?.onEdited(History.Group(edits))
-            shifting = false
-            dry.strokesChanged()
-            elementsChanged()
-            if (bulk) InkDraw.warm(a.strokes) { false }
-            onDone()
-        }
-        pending = p
-        selectionWork.execute {
-            task.run()
-            post { complete(p) }
-        }
-    }
-
     /** Lleva la vista a la hoja `k`, con su borde de arriba (o de la izquierda) al borde, y el mismo zoom. */
     fun scrollToPage(k: Int, animate: Boolean = false) {
         if (!pages.paged) return
@@ -3577,123 +1537,34 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     fun textAt(x: Float, y: Float): NoteText? = texts.lastOrNull { Elements.textBounds(it).contains(x, y) }
 
-    private var framePointer = NONE
-    private var textFrame: RectF? = null
-    private var frameFromX = 0f
-    private var frameFromY = 0f
-    private var lastTextTap: NoteText? = null
-    private var lastTextTapAt = 0L
-
-    private fun textTapHit(e: MotionEvent, i: Int, canceled: Boolean): NoteText? {
-        if (canceled || placingText || mode != Mode.PEN || penMoved || shape != null) return null
-        if (e.eventTime - penDownAt >= TAP_MS) return null
-        return textAt(inX(e.getX(i)), inY(e.getY(i)))
-    }
-
-    private fun startTextFrame(sx: Float, sy: Float, pointer: Int) {
-        framePointer = pointer
-        frameFromX = camera.toWorldX(sx)
-        frameFromY = camera.toWorldY(sy)
-        textFrame = RectF(frameFromX, frameFromY, frameFromX, frameFromY)
-        dry.invalidate()
-    }
-
-    private fun moveTextFrame(sx: Float, sy: Float) {
-        val x = camera.toWorldX(sx)
-        val y = camera.toWorldY(sy)
-        textFrame?.set(min(frameFromX, x), min(frameFromY, y), max(frameFromX, x), max(frameFromY, y))
-        dry.invalidate()
-    }
-
-    private fun endTextFrame(canceled: Boolean) {
-        framePointer = NONE
-        val r = textFrame
-        textFrame = null
-        dry.invalidate()
-        if (canceled || r == null || !placingText) return
-        val minWorld = 28f * density / camera.scale.coerceAtLeast(0.01f)
-        val box = RectF(r)
-        if (box.width() < minWorld || box.height() < minWorld) {
-            val cx = box.centerX()
-            val cy = box.centerY()
-            box.set(cx - 110f, cy - 40f, cx + 110f, cy + 40f)
-        } else {
-            if (box.height() < 36f) {
-                val cy = box.centerY()
-                box.top = cy - 18f
-                box.bottom = cy + 18f
-            }
-            if (box.width() < 48f) {
-                val cx = box.centerX()
-                box.left = cx - 24f
-                box.right = cx + 24f
-            }
-        }
-        listener?.onTextFrame(box)
-    }
-
-    private fun cancelTextFrame() {
-        if (framePointer == NONE && textFrame == null) return
-        framePointer = NONE
-        textFrame = null
-        dry.invalidate()
-    }
+    internal var framePointer = NONE
+    internal var textFrame: RectF? = null
+    internal var frameFromX = 0f
+    internal var frameFromY = 0f
+    internal var lastTextTap: NoteText? = null
+    internal var lastTextTapAt = 0L
 
     // --- Captura ---
 
     /** El rectángulo de la captura (del mundo): mientras se arrastra y mientras se eligen las opciones. */
-    private var captureRect: RectF? = null
-    private var capturing = false
-    private var captureFromX = 0f
-    private var captureFromY = 0f
+    internal var captureRect: RectF? = null
+    internal var capturing = false
+    internal var captureFromX = 0f
+    internal var captureFromY = 0f
 
     val hasCapture get() = captureRect != null && !capturing
 
-    private var captureStartX = 0f
-    private var captureStartY = 0f
-
-    private fun startCapture(sx: Float, sy: Float) {
-        captureFromX = camera.toWorldX(sx)
-        captureFromY = camera.toWorldY(sy)
-        captureStartX = sx
-        captureStartY = sy
-        captureRect = RectF(captureFromX, captureFromY, captureFromX, captureFromY)
-        capturing = true
-        listener?.onCaptureCleared()
-        removeCallbacks(captureHold)
-        postDelayed(captureHold, LONG_PRESS_MS)
-        dry.invalidate()
-    }
+    internal var captureStartX = 0f
+    internal var captureStartY = 0f
 
     /** El lápiz quieto con la captura, como con el lazo: no es un recuadro, es para pegar. */
-    private val captureHold = Runnable {
+    internal val captureHold = Runnable {
         if (!capturing) return@Runnable
         capturing = false
         captureRect = null
         dry.invalidate()
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         listener?.onLassoLongPress(captureStartX, captureStartY, camera.toWorldX(captureStartX), camera.toWorldY(captureStartY))
-    }
-
-    private fun moveCapture(sx: Float, sy: Float) {
-        if (hypot(sx - captureStartX, sy - captureStartY) >= TAP_SLOP * density) removeCallbacks(captureHold)
-        val x = camera.toWorldX(sx)
-        val y = camera.toWorldY(sy)
-        captureRect?.set(min(captureFromX, x), min(captureFromY, y), max(captureFromX, x), max(captureFromY, y))
-        dry.invalidate()
-    }
-
-    private fun endCapture(canceled: Boolean) {
-        capturing = false
-        val r = captureRect ?: return
-        val min = CAPTURE_MIN_DP * density
-        // Un toque o un rectángulo muy finito no es una captura.
-        if (canceled || r.width() * camera.scale < min || r.height() * camera.scale < min) {
-            clearCapture()
-            return
-        }
-        dry.invalidate()
-        listener?.onCaptureArea(RectF(r))
     }
 
     fun clearCapture() {
@@ -3742,65 +1613,12 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         dry.invalidate()
     }
 
-    /**
-     * Deja el rectángulo del mundo `r` a la vista, un poco arriba del centro (abajo puede estar la
-     * lupa o el teclado). El zoom cambia si no entra o si se vería tan chico que no se lee; si ya
-     * se ve entero y legible, la vista no se mueve.
-     */
-    private fun focusOn(r: RectF) {
-        moveCamera(animate = true) {
-            if (width == 0 || height == 0) return
-            val m = FOCUS_MARGIN * density
-            val fit = min((width - 2 * m) / r.width().coerceAtLeast(1f), (height * 0.5f) / r.height().coerceAtLeast(1f)) / density
-            val readable = min(FOCUS_READABLE_DP / r.height().coerceAtLeast(1f), fit)
-            val visible = RectF(camera.toWorldX(m), camera.toWorldY(m), camera.toWorldX(width - m), camera.toWorldY(height * 0.6f))
-            if (visible.contains(r) && camera.zoom >= readable * 0.99f) return
-            var zoom = camera.zoom.coerceAtLeast(readable)
-            if (zoom > fit) zoom = fit
-            camera.set(0f, 0f, zoom)
-            val s = camera.scale
-            // Si el renglón es más ancho que la pantalla, se ve su comienzo.
-            val x = if (r.width() * s > width - 2 * m) m - r.left * s else width / 2f - r.centerX() * s
-            camera.set(x, height * 0.35f - r.centerY() * s, zoom)
-            dry.invalidate()
-            listener?.onViewportChanged()
-            listener?.onSelectionChanged()
-        }
-    }
-
-    /** Cambia las hojas y avisa; con `undoFrom`, como un paso de deshacer que vuelve a esas. */
-    private fun setPages(new: PageLayout, undoFrom: PageLayout?) {
-        pages = new
-        listener?.onPagesChanged(new)
-        if (undoFrom != null) listener?.onEdited(History.Change({ setPages(undoFrom, null) }, { setPages(new, null) }))
-    }
-
     // --- Entrada del lápiz: la hoja o el panel de la lupa ---
 
     /** Cómo pasar de la pantalla al mundo para el trazo en curso (la cámara o la lupa). */
-    private var inScale = 1f
-    private var inTx = 0f
-    private var inTy = 0f
-
-    private fun inX(sx: Float) = (sx - inTx) / inScale
-    private fun inY(sy: Float) = (sy - inTy) / inScale
-
-    private fun useMainInput() {
-        inScale = camera.scale
-        inTx = camera.tx
-        inTy = camera.ty
-    }
-
-    private fun usePanelInput() {
-        inScale = zoomScale
-        inTx = zoomPanel.left - zoomBox.left * zoomScale
-        inTy = zoomPanel.top - zoomBox.top * zoomScale
-    }
-
-    private fun inputToWorld(out: Matrix): Matrix = out.apply {
-        setTranslate(-inTx, -inTy)
-        postScale(1 / inScale, 1 / inScale)
-    }
+    internal var inScale = 1f
+    internal var inTx = 0f
+    internal var inTy = 0f
 
     // --- Lupa ---
 
@@ -3809,24 +1627,24 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         private set
 
     /** El recuadro, en el mundo. */
-    private val zoomBox = RectF()
+    internal val zoomBox = RectF()
 
     /** El panel, en la pantalla. */
-    private val zoomPanel = RectF()
+    internal val zoomPanel = RectF()
 
     /** Dónde empieza el renglón: ahí vuelve el recuadro con "renglón nuevo". */
-    private var zoomLineX = 0f
+    internal var zoomLineX = 0f
 
     /** Alto del recuadro en el mundo: cuanto más chico, más aumento. */
-    private var zoomHeight = ZOOM_HEIGHT
+    internal var zoomHeight = ZOOM_HEIGHT
 
     /** px del panel por dp del mundo. */
-    private var zoomScale = 1f
-    private var penInPanel = false
-    private var panelMaxX = Float.NEGATIVE_INFINITY
-    private var zoomDragPointer = NONE
-    private var zoomDragX = 0f
-    private var zoomDragY = 0f
+    internal var zoomScale = 1f
+    internal var penInPanel = false
+    internal var panelMaxX = Float.NEGATIVE_INFINITY
+    internal var zoomDragPointer = NONE
+    internal var zoomDragX = 0f
+    internal var zoomDragY = 0f
 
     /** Prende o apaga la lupa. Al prenderla, el recuadro empieza en lo que se está mirando. */
     fun setZoom(on: Boolean) {
@@ -3846,16 +1664,6 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
             zoomLineX = zoomBox.left
         }
         zoomChanged(follow = on)
-    }
-
-    /** El panel ocupa la parte de abajo; el recuadro tiene sus proporciones. */
-    private fun layoutZoom() {
-        val m = 12 * density
-        val h = (height * 0.36f).coerceIn(140 * density, 320 * density)
-        zoomPanel.set(m, height - m - h, width - m, height - m)
-        zoomScale = zoomPanel.height() / zoomHeight
-        val w = zoomPanel.width() / zoomScale
-        zoomBox.set(zoomBox.left, zoomBox.top, zoomBox.left + w, zoomBox.top + zoomHeight)
     }
 
     /** Corre el recuadro `fraction` de su ancho (negativo: para atrás). Al pasar el borde de la hoja, renglón nuevo. */
@@ -3895,55 +1703,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         return true
     }
 
-    private fun zoomBoxOnScreen() =
-        RectF(screenX(zoomBox.left), screenY(zoomBox.top), screenX(zoomBox.right), screenY(zoomBox.bottom))
-
-    /** Se movió el recuadro: se repinta, y con `follow` la hoja se corre para que se vea. */
-    private fun zoomChanged(follow: Boolean) {
-        if (zoomOn && follow) {
-            val b = zoomBoxOnScreen()
-            val top = 8 * density
-            val bottom = zoomPanel.top - 8 * density
-            var dx = 0f
-            var dy = 0f
-            if (b.top < top || b.bottom > bottom) dy = (top + (bottom - top) * 0.35f) - b.top
-            if (b.left < 0f) dx = 16 * density - b.left
-            if (b.right > width) dx = width - 16 * density - b.right
-            if (dx != 0f || dy != 0f) {
-                camera.panZoom(dx, dy, 1f, 0f, 0f)
-                listener?.onViewportChanged()
-            }
-        }
-        dry.zoomDirty = true
-        dry.invalidate()
-        listener?.onZoomChanged()
-    }
-
     // --- Láser ---
 
     /** Un trazo del puntero láser: puntos del mundo con su hora, y cuándo se levantó el lápiz. */
-    private class LaserTrail {
+    internal class LaserTrail {
         val points = Floats()
         val times = ArrayList<Long>()
         var upAt = Long.MAX_VALUE
     }
 
-    private val laser = ArrayList<LaserTrail>()
+    internal val laser = ArrayList<LaserTrail>()
 
-    private fun laserPoint(sx: Float, sy: Float, time: Long) {
-        val trail = laser.lastOrNull()?.takeIf { it.upAt == Long.MAX_VALUE } ?: return
-        trail.points.add(camera.toWorldX(sx), camera.toWorldY(sy))
-        trail.times.add(time)
-        dry.invalidate()
-    }
-
-    /** El color con que se ve el trazo en curso (en modo oscuro, el invertido). */
-    private fun displayColor() = Appearance.ink(pen.tool.storedColor(pen.color, pen.opacity), pen.tool, dark)
-
-    /** Precisión de la malla del trazo: medio píxel al zoom actual, nunca más de 0,1 dp. */
-    private fun epsilon() = (0.5f / max(camera.scale, inScale)).coerceAtMost(0.1f)
-
-    private inner class DryLayer(context: Context) : View(context), Tiles.Content {
+    internal inner class DryLayer(context: Context) : View(context), Tiles.Content {
         private val chunks = StrokeChunks()
         private val tiles = Tiles(density)
         private var stale = true
@@ -4818,7 +2589,7 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     /** Lista de floats que crece, sin cajas. */
-    private class Floats {
+    internal class Floats {
         var data = FloatArray(512)
             private set
         var size = 0
@@ -4837,9 +2608,9 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
         fun toArray(): FloatArray = data.copyOf(size)
     }
 
-    private companion object {
+    internal companion object {
         const val NONE = -1
-        private const val DOUBLE_TAP_MS = 320L
+        internal const val DOUBLE_TAP_MS = 320L
 
         // Gestos sobre lo elegido.
         const val MOVE = 1
