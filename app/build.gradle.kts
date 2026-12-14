@@ -85,6 +85,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
+    // Dos notas una al lado de la otra dentro de la misma ventana de la app (activity embedding).
+    implementation("androidx.window:window:1.5.1")
     // Reconocer la letra para buscar en lo escrito (el modelo del idioma se baja una vez).
     implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
 

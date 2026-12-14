@@ -210,6 +210,18 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
             elementsChanged()
         }
 
+    /**
+     * El diseño propio de la nota ([Background.CUSTOM]), decodificado sin GPU: también se dibuja en
+     * bitmaps. Para cambiarlo se pone otro; el anterior no se recicla (puede estar dibujándose).
+     */
+    var design: android.graphics.Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            dry.setDesign(value)
+            elementsChanged()
+        }
+
     /** Color de la hoja de la nota (null: el de siempre). */
     var paperColor: Int? = null
         set(value) {
@@ -3763,6 +3775,11 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
         fun setPaperColor(c: Int?) {
             paper.color = c ?: Paper.COLOR
+            zoomDirty = true
+        }
+
+        fun setDesign(b: android.graphics.Bitmap?) {
+            paper.design = b
             zoomDirty = true
         }
         val painter = WidgetPainter()

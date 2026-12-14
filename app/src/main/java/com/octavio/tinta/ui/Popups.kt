@@ -38,6 +38,8 @@ import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
 import com.octavio.tinta.model.Sensitivity
 import com.octavio.tinta.model.Tool
+import com.octavio.tinta.storage.Designs
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
@@ -449,6 +451,7 @@ object Popups {
         onFormat: (PageSize, Boolean) -> Unit,
         onPaperColor: (Int?) -> Unit,
         onBackground: (Background) -> Unit,
+        designs: DesignChoices,
     ) {
         val c: Context = activity
         val box = column(c)
@@ -514,26 +517,95 @@ object Popups {
         box.addView(colorChoices(activity, Paper.COLOR, PAPER_COLORS, paperColor, columns = 11, onPick = onPaperColor), topMargin(c, 6f))
 
         box.addView(label(c, "Fondo", 15f), topMargin(c, 14f))
+        backgroundGrid(c, box, currentBackground, dark, { popup.dismiss() }, onBackground)
+        designSection(c, box, currentBackground, dark, designs) { popup.dismiss() }
+        popup = show(activity, anchor, box, 520f)
+    }
+
+    /**
+     * El diseño propio en los selectores de fondo: el que tiene la nota (si tiene), los de «Mis
+     * diseños» y cómo agregar otro. Elegir uno lo pone de fondo; mantenerlo apretado lo saca de la lista.
+     */
+    class DesignChoices(
+        /** El de la nota ([com.octavio.tinta.storage.NoteStore.DESIGN]), si tiene. */
+        val noteDesign: File?,
+        val saved: List<File>,
+        val onPick: (File) -> Unit,
+        val onAdd: () -> Unit,
+        val onRemove: (File) -> Unit,
+    )
+
+    /** Una celda con la muestra de un fondo, para los selectores. */
+    private fun backgroundCell(c: Context, sample: View, text: String, selected: Boolean) = LinearLayout(c).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setBackgroundResource(R.drawable.bg_tool)
+        isSelected = selected
+        val p = c.dp(6f).toInt()
+        setPadding(p, p, p, p)
+        addView(sample, LinearLayout.LayoutParams(c.dp(104f).toInt(), c.dp(72f).toInt()))
+        addView(label(c, text, 12f).apply { gravity = Gravity.CENTER })
+    }
+
+    private fun cellParams(c: Context) = GridLayout.LayoutParams().apply { width = c.dp(122f).toInt() }
+
+    /** Los fondos dibujados, de a cuatro por fila. */
+    private fun backgroundGrid(c: Context, box: LinearLayout, current: Background, dark: Boolean, dismiss: () -> Unit, onPick: (Background) -> Unit) {
         val grid = GridLayout(c).apply { columnCount = 4 }
         box.addView(grid, topMargin(c, 8f))
-        for (bg in Background.entries) {
-            val cell = LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                background = c.getDrawable(R.drawable.bg_tool)
-                isSelected = bg == currentBackground
-                val p = c.dp(6f).toInt()
-                setPadding(p, p, p, p)
-                addView(PaperSample(c, bg, dark), LinearLayout.LayoutParams(c.dp(104f).toInt(), c.dp(72f).toInt()))
-                addView(label(c, bg.label, 12f).apply { gravity = Gravity.CENTER })
-                setOnClickListener {
-                    popup.dismiss()
-                    onBackground(bg)
-                }
+        for (bg in Background.patterns) {
+            val cell = backgroundCell(c, PaperSample(c, bg, dark), bg.label, bg == current)
+            cell.setOnClickListener {
+                dismiss()
+                onPick(bg)
             }
-            grid.addView(cell, GridLayout.LayoutParams().apply { width = c.dp(122f).toInt() })
+            grid.addView(cell, cellParams(c))
         }
-        popup = show(activity, anchor, box, 520f)
+    }
+
+    private fun designSection(c: Context, box: LinearLayout, current: Background, dark: Boolean, d: DesignChoices, dismiss: () -> Unit) {
+        box.addView(label(c, "Mis diseños", 15f), topMargin(c, 14f))
+        box.addView(
+            hint(c, "Una imagen o un PDF (su primera hoja) como fondo. Cada nota usa un diseño a la vez: si elegís otro, cambia en todas sus hojas con diseño. Mantené apretado uno para sacarlo de la lista."),
+            topMargin(c, 2f),
+        )
+        val grid = GridLayout(c).apply { columnCount = 4 }
+        box.addView(grid, topMargin(c, 8f))
+        val note = d.noteDesign
+        val inUse = if (current == Background.CUSTOM && note != null) d.saved.firstOrNull { Designs.same(it, note) } else null
+        // Un diseño que la nota trajo de otro lado (o que se sacó de la lista) sigue a mano.
+        if (note != null && d.saved.none { Designs.same(it, note) }) {
+            val cell = backgroundCell(c, DesignSample(c, note, dark), "El de esta nota", current == Background.CUSTOM)
+            cell.setOnClickListener {
+                dismiss()
+                d.onPick(note)
+            }
+            grid.addView(cell, cellParams(c))
+        }
+        for ((i, f) in d.saved.withIndex()) {
+            val sample = Designs.sample(f).takeIf { it.isFile } ?: f
+            val cell = backgroundCell(c, DesignSample(c, sample, dark), "Diseño ${i + 1}", f == inUse)
+            cell.setOnClickListener {
+                dismiss()
+                d.onPick(f)
+            }
+            cell.setOnLongClickListener {
+                dismiss()
+                d.onRemove(f)
+                true
+            }
+            grid.addView(cell, cellParams(c))
+        }
+        val add = ImageView(c).apply {
+            setImageResource(R.drawable.ic_add)
+            scaleType = ImageView.ScaleType.CENTER
+        }
+        val cell = backgroundCell(c, add, "Agregar imagen o PDF", false)
+        cell.setOnClickListener {
+            dismiss()
+            d.onAdd()
+        }
+        grid.addView(cell, cellParams(c))
     }
 
     /** Qué agarra el lazo, y pegar lo copiado. */
@@ -693,30 +765,21 @@ object Popups {
     }
 
     /** Elige el fondo de una hoja (para insertarla o cambiar sólo esa). */
-    fun backgrounds(activity: Activity, anchor: View, title: String, current: Background, dark: Boolean, onPick: (Background) -> Unit) {
+    fun backgrounds(
+        activity: Activity,
+        anchor: View,
+        title: String,
+        current: Background,
+        dark: Boolean,
+        designs: DesignChoices,
+        onPick: (Background) -> Unit,
+    ) {
         val c: Context = activity
         val box = column(c)
         lateinit var popup: PopupWindow
         box.addView(label(c, title, 15f))
-        val grid = GridLayout(c).apply { columnCount = 4 }
-        box.addView(grid, topMargin(c, 8f))
-        for (bg in Background.entries) {
-            val cell = LinearLayout(c).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                background = c.getDrawable(R.drawable.bg_tool)
-                isSelected = bg == current
-                val p = c.dp(6f).toInt()
-                setPadding(p, p, p, p)
-                addView(PaperSample(c, bg, dark), LinearLayout.LayoutParams(c.dp(104f).toInt(), c.dp(72f).toInt()))
-                addView(label(c, bg.label, 12f).apply { gravity = Gravity.CENTER })
-                setOnClickListener {
-                    popup.dismiss()
-                    onPick(bg)
-                }
-            }
-            grid.addView(cell, GridLayout.LayoutParams().apply { width = c.dp(122f).toInt() })
-        }
+        backgroundGrid(c, box, current, dark, { popup.dismiss() }, onPick)
+        designSection(c, box, current, dark, designs) { popup.dismiss() }
         popup = show(activity, anchor, box, 520f)
     }
 
@@ -842,7 +905,7 @@ object Popups {
             thumbs.execute {
                 if (!alive.get()) return@execute
                 val bitmap = runCatching {
-                    Render.page(shot.strokes, shot.images, shot.texts, shot.widgets, shot.background, shot.pages, k, 220, shot.paperColor)
+                    Render.page(shot.strokes, shot.images, shot.texts, shot.widgets, shot.background, shot.pages, k, 220, shot.paperColor, shot.design)
                 }.getOrNull() ?: return@execute
                 activity.runOnUiThread {
                     if (!alive.get() || activity.isDestroyed) {
@@ -1286,10 +1349,57 @@ private class PaperSample(context: Context, private val bg: Background, private 
 
     override fun onDraw(canvas: Canvas) {
         // Un poco alejado para que se vea el dibujo del fondo en poco lugar; la hoja de errores,
-        // más todavía, para que entre el título y las columnas.
-        val zoom = if (bg == Background.ERRORS) 0.22f else 0.6f
-        val scale = resources.displayMetrics.density * zoom
-        paper.draw(canvas, bg, scale, 0f, 0f, width.toFloat(), height.toFloat(), dark, strong = true)
+        // más todavía, para que entre el título y las columnas. Los que se arman sobre la hoja, con
+        // la hoja de ancho; los ejes y los polares, alrededor del centro.
+        val d = resources.displayMetrics.density
+        var tx = 0f
+        var ty = 0f
+        val scale = when (bg) {
+            Background.ERRORS -> d * 0.22f
+            Background.CORNELL, Background.WEEK, Background.COLUMNS -> width / Paper.SHEET_WIDTH
+            Background.AXES, Background.POLAR -> (d * 0.2f).also { s ->
+                tx = width / 2f - centered(Paper.SHEET_WIDTH / 2) * s
+                ty = height / 2f - centered(Paper.SHEET_HEIGHT / 2) * s
+            }
+            else -> d * 0.6f
+        }
+        paper.draw(canvas, bg, scale, tx, ty, width.toFloat(), height.toFloat(), dark, strong = true)
+    }
+
+    private fun centered(v: Float) = (v / Paper.STEP).roundToInt() * Paper.STEP
+}
+
+/** Muestra de un diseño propio: la hoja entera de alto, con el color de la hoja (o invertida en modo oscuro). */
+@SuppressLint("ViewConstructor")
+private class DesignSample(context: Context, file: File, private val dark: Boolean) : View(context) {
+    private val paper = Paper()
+
+    init {
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, context.dp(6f))
+            }
+        }
+        // Se decodifica aparte: el de la nota puede ser grande.
+        DESIGN_SAMPLES.execute {
+            val b = com.octavio.tinta.canvas.Elements.decode(file, SIDE, hardware = false)
+            post {
+                paper.design = b
+                invalidate()
+            }
+        }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val scale = height / Paper.SHEET_HEIGHT
+        val tx = (width - Paper.SHEET_WIDTH * scale) / 2
+        paper.draw(canvas, Background.CUSTOM, scale, tx, 0f, width.toFloat(), height.toFloat(), dark)
+    }
+
+    private companion object {
+        const val SIDE = 360
+        val DESIGN_SAMPLES = Executors.newSingleThreadExecutor { Thread(it, "tinta-muestras").apply { isDaemon = true } }
     }
 }
 

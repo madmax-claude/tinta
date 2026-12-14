@@ -71,7 +71,9 @@ object Render {
         pages: PageLayout,
         width: Int,
         height: Int,
-        paperColor: Int? = null,
+        paperColor: Int?,
+        /** El diseño propio de la nota ([com.octavio.tinta.storage.NoteStore.designFile]); no hace falta que exista. */
+        design: File?,
     ): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -89,7 +91,9 @@ object Render {
             scale = min(width / max((b?.width() ?: 0f) + MARGIN, 1f), 1.5f)
         }
         val count = pages.count(if (b == null) Float.NaN else pages.endOf(b.right, b.bottom))
-        draw(canvas, strokes, images, texts, widgets, 512, background, pages, count, scale, -left * scale, -top * scale, width.toFloat(), height.toFloat(), Paper(color = paperColor))
+        withPaper(paperColor, design, background, pages, 512) { paper ->
+            draw(canvas, strokes, images, texts, widgets, 512, background, pages, count, scale, -left * scale, -top * scale, width.toFloat(), height.toFloat(), paper)
+        }
         return bitmap
     }
 
@@ -107,11 +111,12 @@ object Render {
         widgets: List<Widget>,
         background: Background,
         pages: PageLayout,
-        paperColor: Int? = null,
+        paperColor: Int?,
+        design: File?,
         /** Hojas a exportar, de las usadas. Null: todas. */
         only: List<Int>? = null,
     ): File {
-        if (pages.paged) return pagedPdf(context, title, strokes, images, texts, widgets, background, pages, paperColor, only)
+        if (pages.paged) return pagedPdf(context, title, strokes, images, texts, widgets, background, pages, paperColor, design, only)
         val b = bounds(strokes, images, texts, widgets) ?: RectF(0f, 0f, 595f - 2 * MARGIN, 842f - 2 * MARGIN)
         val w = b.width() + 2 * MARGIN
         val h = b.height() + 2 * MARGIN
@@ -119,6 +124,7 @@ object Render {
         val pageWidth = ceil(w * scale).toInt()
         val pageHeight = ceil(h * scale).toInt()
         val paper = Paper(vector = true, color = paperColor)
+        paper.design = designFor(design, background, pages, PDF_IMAGE_SIDE)
         val doc = PdfDocument()
         try {
             val page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create())
@@ -129,6 +135,7 @@ object Render {
             return write(context, title, doc)
         } finally {
             doc.close()
+            paper.design?.recycle()
         }
     }
 
@@ -142,6 +149,7 @@ object Render {
         background: Background,
         pages: PageLayout,
         paperColor: Int?,
+        design: File?,
         only: List<Int>?,
     ): File {
         val box = bounds(strokes, images, texts, widgets)
@@ -151,6 +159,7 @@ object Render {
         val scale = PDF_PT_PER_DP
         val (pageWidth, pageHeight) = pdfPagePoints(pages)
         val paper = Paper(vector = true, color = paperColor)
+        paper.design = designFor(design, background, pages, PDF_IMAGE_SIDE)
         val doc = PdfDocument()
         try {
             for ((n, k) in sheets.withIndex()) {
@@ -163,6 +172,29 @@ object Render {
             return write(context, title, doc)
         } finally {
             doc.close()
+            paper.design?.recycle()
+        }
+    }
+
+    /**
+     * El diseño propio decodificado a `side` px, si alguna hoja lo usa y existe. Sin GPU: se dibuja
+     * en un bitmap o en el PDF. Quien lo pide lo recicla.
+     */
+    private fun designFor(file: File?, background: Background, pages: PageLayout, side: Int): Bitmap? {
+        if (file == null) return null
+        if (background != Background.CUSTOM && Background.CUSTOM.id !in pages.papers) return null
+        if (!file.isFile) return null
+        return Elements.decode(file, side, hardware = false)
+    }
+
+    /** Un papel con el color y el diseño de la nota, para un dibujo; después suelta el diseño. */
+    private inline fun withPaper(paperColor: Int?, design: File?, background: Background, pages: PageLayout, side: Int, block: (Paper) -> Unit) {
+        val paper = Paper(color = paperColor)
+        paper.design = designFor(design, background, pages, side)
+        try {
+            block(paper)
+        } finally {
+            paper.design?.recycle()
         }
     }
 
@@ -241,15 +273,18 @@ object Render {
         pageCount: Int,
         r: RectF,
         scale: Float,
-        paperColor: Int? = null,
+        paperColor: Int?,
+        design: File?,
         imageSide: Int = AREA_IMAGE_SIDE,
     ): Bitmap {
         val (width, height) = pixelSize(r.width(), r.height(), scale)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        draw(
-            Canvas(bitmap), strokes, images, texts, widgets, imageSide, background, pages, pageCount, scale,
-            -r.left * scale, -r.top * scale, width.toFloat(), height.toFloat(), Paper(color = paperColor),
-        )
+        withPaper(paperColor, design, background, pages, imageSide) { paper ->
+            draw(
+                Canvas(bitmap), strokes, images, texts, widgets, imageSide, background, pages, pageCount, scale,
+                -r.left * scale, -r.top * scale, width.toFloat(), height.toFloat(), paper,
+            )
+        }
         return bitmap
     }
 
@@ -266,16 +301,20 @@ object Render {
         pages: PageLayout,
         k: Int,
         width: Int,
-        paperColor: Int? = null,
+        paperColor: Int?,
+        design: File?,
         imageSide: Int = THUMB_IMAGE_SIDE,
     ): Bitmap {
         val scale = width / pages.width
         val height = pagePixelHeight(pages, width)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        draw(
-            Canvas(bitmap), strokes, images, texts, widgets, imageSide, background, pages, k + 1, scale,
-            -pages.pageLeft(k) * scale, -pages.pageTop(k) * scale, width.toFloat(), height.toFloat(), Paper(color = paperColor),
-        )
+        // La miniatura de una hoja con diseño lo decodifica al ancho de la miniatura, no al de las fotos.
+        withPaper(paperColor, design, background, pages, max(imageSide, width)) { paper ->
+            draw(
+                Canvas(bitmap), strokes, images, texts, widgets, imageSide, background, pages, k + 1, scale,
+                -pages.pageLeft(k) * scale, -pages.pageTop(k) * scale, width.toFloat(), height.toFloat(), paper,
+            )
+        }
         return bitmap
     }
 
