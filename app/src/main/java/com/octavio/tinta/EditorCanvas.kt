@@ -18,6 +18,7 @@ import com.octavio.tinta.storage.VistaCache
 import com.octavio.tinta.ui.PageThumbs
 import com.octavio.tinta.ui.SearchPanel
 import com.octavio.tinta.ui.ToolDock
+import java.util.concurrent.CompletableFuture
 import kotlin.math.min
 import com.octavio.tinta.EditorActivity.Companion.AUTOSAVE_MS
 import com.octavio.tinta.EditorActivity.Saving
@@ -211,8 +212,9 @@ internal fun EditorActivity.save(withThumbnail: Boolean, wait: Boolean = false) 
                 canvas.camera.toWorldX(0f), canvas.camera.toWorldY(0f), canvas.camera.zoom,
                 canvas.width.toFloat(), canvas.height.toFloat(),
             )
-            val future = store.save(n, attempt.withThumbnail)
-            val job = Saving(attempt, n.id, future)
+            val written = CompletableFuture<Unit>()
+            val future = store.save(n, attempt.withThumbnail, written = written)
+            val job = Saving(attempt, n.id, future, written)
             saving = job
             future.whenComplete { _, error ->
                 if (Looper.myLooper() == Looper.getMainLooper()) settle(job, error)
@@ -227,13 +229,22 @@ internal fun EditorActivity.save(withThumbnail: Boolean, wait: Boolean = false) 
     if (wait) awaitSaving()
 }
 
-/** Espera la escritura en curso. Si se vence el tope, la nota sigue sucia y el hilo de disco sigue. */
+/**
+ * Espera a que la nota en curso esté en el disco, sin su miniatura: dibujarla tarda (cientos de ms
+ * en una nota grande) y no hace falta para no perder nada; sigue en el hilo de disco y [settle]
+ * la cuenta al terminar. Si se vence el tope, la nota sigue sucia y el hilo de disco sigue.
+ */
 internal fun EditorActivity.awaitSaving() {
     val job = saving ?: return
-    val outcome = EditorSave.await(job.future) ?: return
+    val outcome = EditorSave.await(job.written) ?: return
     if (outcome.timedOut) return
-    settle(job, outcome.error)
+    if (outcome.error != null) settle(job, outcome.error)
+    else if (note?.id == job.noteId) saves.wrote(job.attempt)
 }
+
+/** La miniatura de la nota `id` se está escribiendo ahora (después de esperar sólo la nota). */
+internal fun EditorActivity.thumbnailUnderway(id: String): Boolean =
+    saving?.let { it.noteId == id && it.attempt.withThumbnail && !it.future.isDone } == true
 
 /** Corre en el hilo de la pantalla, una sola vez por escritura. */
 internal fun EditorActivity.settle(job: Saving, error: Throwable?) {

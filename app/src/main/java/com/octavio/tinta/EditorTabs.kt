@@ -31,8 +31,10 @@ internal fun EditorActivity.leaveCurrent() {
     save(withThumbnail = true, wait = true)
     // Si la escritura no terminó (o falló), la nota queda sucia en memoria. Una nota grande
     // también: si no, la caché la tira y el trazo no se reintenta.
-    val pending = saves.rememberDirty || saves.thumbnailStale
-    NoteCache.put(NoteCache.Entry(n, history ?: History(), saves.rememberDirty, saves.thumbnailStale), always = pending)
+    // La miniatura que se sigue dibujando en el hilo de disco no cuenta como pendiente.
+    val thumbStale = saves.thumbnailStale && !thumbnailUnderway(n.id)
+    val pending = saves.rememberDirty || thumbStale
+    NoteCache.put(NoteCache.Entry(n, history ?: History(), saves.rememberDirty, thumbStale), always = pending)
     meshes?.cancel()
     meshes = null
     Tabs.setActive(slot, null)
