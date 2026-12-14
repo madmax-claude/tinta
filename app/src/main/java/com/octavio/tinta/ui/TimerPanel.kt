@@ -239,8 +239,15 @@ class TimerPanel(context: Context) : LinearLayout(context) {
         update()
     }
 
+    /** Lo último que se mostró: si nada cambió, no se toca la vista (cada cambio rearma el editor). */
+    private var shown: String? = null
+
     private fun update() {
-        time.text = TimerState.text()
+        val text = TimerState.text()
+        val key = "$text|${TimerState.running}|${TimerState.countdown}|${TimerState.finished}|$visibility|$textColor"
+        if (key == shown) return
+        shown = key
+        time.text = text
         val done = TimerState.finished
         time.setTextColor(if (done) 0xFFD93025.toInt() else textColor)
         play.setImageResource(if (TimerState.running) R.drawable.ic_pause else R.drawable.ic_play)
@@ -248,7 +255,7 @@ class TimerPanel(context: Context) : LinearLayout(context) {
         modeCountdown.isSelected = TimerState.countdown
         modeStopwatch.isSelected = !TimerState.countdown
         presets.visibility = if (TimerState.countdown) VISIBLE else GONE
-        onTick?.invoke(TimerState.text())
+        onTick?.invoke(text)
     }
 
     /** Tres pitidos con el volumen de las alarmas. */

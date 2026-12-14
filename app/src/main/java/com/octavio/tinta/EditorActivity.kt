@@ -266,6 +266,7 @@ class EditorActivity :
         store = NoteStore.get(this)
         prefs = Prefs(this)
         Diag.init(this)
+        Diag.watchMainThread()
         slot = intent.getIntExtra(EXTRA_SLOT, 0).coerceIn(0, 1)
         canvas = findViewById(R.id.canvas)
         canvas.listener = this
