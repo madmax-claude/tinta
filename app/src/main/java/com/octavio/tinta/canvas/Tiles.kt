@@ -29,6 +29,16 @@ import kotlin.math.roundToInt
  */
 class Tiles(private val density: Float) {
 
+    init {
+        register(this)
+    }
+
+    /** Cuándo dibujó este lienzo por última vez: los que dibujan a la vez se reparten [TOTAL_TILES]. */
+    private var lastDraw = 0L
+
+    /** Se reusa cada cuadro: vuelta, filas de más y extras que entran en el tope ([fitRing]). */
+    private val ring = IntArray(6)
+
     interface Content {
         /**
          * Graba lo que va en el rectángulo del mundo en `canvas`, de [SIZE] × [SIZE] px: la
@@ -213,18 +223,31 @@ class Tiles(private val density: Float) {
         val cx = (ix0 + ix1) / 2f
         val cy = (iy0 + iy1) / 2f
         // Unas baldosas más en el sentido de las hojas, para que la de al lado ya esté pintada.
-        val extraL = ceil(padLeft / span).toInt().coerceAtMost(MAX_EXTRA)
-        val extraT = ceil(padTop / span).toInt().coerceAtMost(MAX_EXTRA)
-        val extraR = ceil(padRight / span).toInt().coerceAtMost(MAX_EXTRA)
-        val extraB = ceil(padBottom / span).toInt().coerceAtMost(MAX_EXTRA)
+        // Cada baldosa es 1 MB en la GPU, y todas las ventanas de la app comparten la misma: con dos
+        // notas a la vista, cada una guarda menos alrededor (nunca menos que lo que se ve).
+        lastDraw = SystemClock.uptimeMillis()
+        fitRing(
+            ix1 - ix0 + 1, iy1 - iy0 + 1,
+            ceil(padLeft / span).toInt().coerceAtMost(MAX_EXTRA),
+            ceil(padTop / span).toInt().coerceAtMost(MAX_EXTRA),
+            ceil(padRight / span).toInt().coerceAtMost(MAX_EXTRA),
+            ceil(padBottom / span).toInt().coerceAtMost(MAX_EXTRA),
+            TOTAL_TILES / drawingNow(lastDraw), ring,
+        )
+        val around = ring[0]
+        val aheadRows = ring[1]
+        val extraL = ring[2]
+        val extraT = ring[3]
+        val extraR = ring[4]
+        val extraB = ring[5]
 
         // Las de la vista primero (del centro hacia afuera), después las de alrededor: una vuelta y
         // más filas arriba y abajo, porque las notas se recorren sobre todo hacia abajo. Las de
         // afuera se pintan sólo si sobra presupuesto, y se dibujan (fuera de la pantalla) para que
         // Android no suelte su capa.
         wanted.clear()
-        for (iy in iy0 - AHEAD_ROWS - extraT..iy1 + AHEAD_ROWS + extraB) {
-            for (ix in ix0 - 1 - extraL..ix1 + 1 + extraR) wanted.add(tile(level, ix, iy, span))
+        for (iy in iy0 - aheadRows - extraT..iy1 + aheadRows + extraB) {
+            for (ix in ix0 - around - extraL..ix1 + around + extraR) wanted.add(tile(level, ix, iy, span))
         }
         wanted.sortBy {
             val inside = it.ix in ix0..ix1 && it.iy in iy0..iy1
@@ -423,6 +446,69 @@ class Tiles(private val density: Float) {
     }
 
     companion object {
+        /**
+         * Baldosas (1 MB cada una) entre todos los lienzos que se ven a la vez. Sin tope, dos notas
+         * al lado llenaban la GPU de la tablet (650 de 780 MB) y los cuadros tardaban hasta segundos.
+         */
+        const val TOTAL_TILES = 192
+
+        /** Un lienzo que dibujó hace menos que esto cuenta como visible. */
+        private const val SHARE_MS = 1500L
+
+        private val all = ArrayList<java.lang.ref.WeakReference<Tiles>>()
+
+        private fun register(t: Tiles) {
+            all.removeAll { it.get() == null }
+            all.add(java.lang.ref.WeakReference(t))
+        }
+
+        /** Lienzos que dibujaron hace poco (al menos 1). Sin crear objetos: corre en cada cuadro. */
+        private fun drawingNow(now: Long): Int {
+            var n = 0
+            for (i in all.indices) {
+                val t = all[i].get() ?: continue
+                if (now - t.lastDraw < SHARE_MS) n++
+            }
+            return n.coerceAtLeast(1)
+        }
+
+        /** Baldosas que tienen ahora los lienzos visibles, para el registro de cuadros lentos. */
+        fun live(): Int {
+            val now = SystemClock.uptimeMillis()
+            var n = 0
+            for (i in all.indices) {
+                val t = all[i].get() ?: continue
+                if (now - t.lastDraw < SHARE_MS) n += t.tiles.size
+            }
+            return n
+        }
+
+        /**
+         * Cuánto se guarda alrededor de lo visible (`cols` × `rows` baldosas) sin pasar de `cap`.
+         * Deja en `out`: vuelta a los lados, filas de más arriba y abajo, y los extras de cada lado
+         * (izquierda, arriba, derecha, abajo). Achica primero lo de atrás (izquierda y arriba),
+         * después una fila de más, lo de adelante, la otra fila y por último la vuelta. Lo visible
+         * queda siempre, aunque solo ya pase el tope.
+         */
+        internal fun fitRing(
+            cols: Int, rows: Int, extraL: Int, extraT: Int, extraR: Int, extraB: Int, cap: Int, out: IntArray,
+        ): IntArray {
+            out[0] = 1; out[1] = AHEAD_ROWS
+            out[2] = extraL; out[3] = extraT; out[4] = extraR; out[5] = extraB
+            fun count() = (cols + 2 * out[0] + out[2] + out[4]) * (rows + 2 * out[1] + out[3] + out[5])
+            while (count() > cap) {
+                when {
+                    out[2] > 0 || out[3] > 0 -> if (out[2] >= out[3]) out[2]-- else out[3]--
+                    out[1] > 1 -> out[1]--
+                    out[4] > 0 || out[5] > 0 -> if (out[4] >= out[5]) out[4]-- else out[5]--
+                    out[1] > 0 -> out[1]--
+                    out[0] > 0 -> out[0]--
+                    else -> break
+                }
+            }
+            return out
+        }
+
         /** Lado de una baldosa en px: 1 MB en la GPU. */
         const val SIZE = 512
 
