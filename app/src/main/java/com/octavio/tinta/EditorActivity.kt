@@ -26,6 +26,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -62,8 +63,10 @@ import com.octavio.tinta.model.NoteImage
 import com.octavio.tinta.model.NoteText
 import com.octavio.tinta.model.Figure2D
 import com.octavio.tinta.model.FigureKind
+import com.octavio.tinta.model.Keywords
+import com.octavio.tinta.model.MapGraph
+import com.octavio.tinta.model.MapNode
 import com.octavio.tinta.model.PageLayout
-import com.octavio.tinta.model.PageSize
 import com.octavio.tinta.model.Pen
 import com.octavio.tinta.model.Solid
 import com.octavio.tinta.model.SolidKind
@@ -84,7 +87,9 @@ import com.octavio.tinta.ui.AudioPlayerBar
 import com.octavio.tinta.ui.CaptureBar
 import com.octavio.tinta.ui.Chrome
 import com.octavio.tinta.ui.Fonts
+import com.octavio.tinta.ui.NodeDialog
 import com.octavio.tinta.ui.CropDialog
+import com.octavio.tinta.ui.DropHint
 import com.octavio.tinta.ui.FloatingToolbar
 import com.octavio.tinta.ui.PageStrip
 import com.octavio.tinta.ui.PageThumbs
@@ -126,81 +131,98 @@ class EditorActivity :
     SearchPanel.Callbacks,
     CaptureBar.Callbacks {
 
-    private lateinit var store: NoteStore
-    private lateinit var prefs: Prefs
-    private lateinit var canvas: NoteCanvasView
-    private lateinit var toolbar: FloatingToolbar
-    private lateinit var selectionBar: SelectionBar
-    private lateinit var dock: ToolDock
-    private lateinit var tabs: TabStrip
-    private lateinit var recorder: RecorderBar
-    private lateinit var player: AudioPlayerBar
-    private lateinit var loading: View
-    private lateinit var timer: TimerPanel
-    private lateinit var pageThumbs: PageThumbs
-    private lateinit var pageStrip: PageStrip
-    private lateinit var zoomBar: ZoomBar
-    private lateinit var searchPanel: SearchPanel
-    private lateinit var captureBar: CaptureBar
-    private lateinit var textEditor: TextBoxEditor
-    private var textTool = false
-    private var pendingTextBox: RectF? = null
+    internal lateinit var store: NoteStore
+    internal lateinit var prefs: Prefs
+    internal lateinit var canvas: NoteCanvasView
+    internal val canvasReady get() = ::canvas.isInitialized
+    internal lateinit var toolbar: FloatingToolbar
+    internal val toolbarReady get() = ::toolbar.isInitialized
+    internal lateinit var selectionBar: SelectionBar
+    internal val selectionBarReady get() = ::selectionBar.isInitialized
+    internal lateinit var dock: ToolDock
+    internal val dockReady get() = ::dock.isInitialized
+    internal lateinit var tabs: TabStrip
+    internal val tabsReady get() = ::tabs.isInitialized
+    internal lateinit var recorder: RecorderBar
+    internal lateinit var player: AudioPlayerBar
+    internal lateinit var loading: View
+    internal lateinit var timer: TimerPanel
+    internal val timerReady get() = ::timer.isInitialized
+    internal lateinit var pageThumbs: PageThumbs
+    internal lateinit var pageStrip: PageStrip
+    internal val pageStripReady get() = ::pageStrip.isInitialized
+    internal lateinit var zoomBar: ZoomBar
+    internal val zoomBarReady get() = ::zoomBar.isInitialized
+    internal lateinit var searchPanel: SearchPanel
+    internal lateinit var captureBar: CaptureBar
+    internal lateinit var textEditor: TextBoxEditor
+    internal val textEditorReady get() = ::textEditor.isInitialized
+    internal var textTool = false
+    internal var pendingTextBox: RectF? = null
 
     /** Lo marcado con la herramienta de captura (rectángulo del mundo), o null. */
-    private var captureArea: RectF? = null
+    internal var captureArea: RectF? = null
     private val captureScreen = RectF()
 
     /** Copia en curso: si llega otra más nueva, la que termina tarde no pisa el portapapeles. */
-    @Volatile private var captureCopy = 0
-    private val clipboardWrite = Any()
+    @Volatile internal var captureCopy = 0
+    internal val clipboardWrite = Any()
 
     /** Los renglones leídos de la nota abierta, y para qué versión de la nota (su `modified`). */
-    private var searchLines: List<HandText.Line>? = null
-    private var searchLinesAt = 0L
-    private var searchReading = false
-    private var searchHits: List<HandText.Line> = emptyList()
+    internal var searchLines: List<HandText.Line>? = null
+    internal var searchLinesAt = 0L
+    internal var searchReading = false
+    internal var searchHits: List<HandText.Line> = emptyList()
 
     /** Lo que hay que buscar al terminar de abrir la nota (al venir de la búsqueda de la lista). */
-    private var pendingSearch: String? = null
+    internal var pendingSearch: String? = null
 
     /** Las miniaturas se rehacen un rato después del último cambio, no con cada trazo. */
-    private val thumbsUpdate = Runnable { updatePageStrip(snapshot = true) }
-    private lateinit var exitFullscreen: ImageButton
+    internal val thumbsUpdate = Runnable { updatePageStrip(snapshot = true) }
+    internal lateinit var exitFullscreen: ImageButton
+    internal val exitFullscreenReady get() = ::exitFullscreen.isInitialized
+
+    /** Dónde va la nota de una pestaña que se arrastra fuera de la barra (ver [onTabDragOut]). */
+    private lateinit var dropHint: DropHint
+
+    /** Qué le toca a la barra de arriba de esta mitad (ver [applyTopRole]). */
+    internal var topBack = true
+    internal var topButtons = true
 
     /** Esta ventana: 0 la de la lista, 1 la de al lado. */
-    private var slot = 0
+    internal var slot = 0
 
-    private var note: Note? = null
-    private var history: History? = null
-    private var meshes: MeshBuilder? = null
+    internal var note: Note? = null
+    internal var history: History? = null
+    internal var meshes: MeshBuilder? = null
 
     /** Sube cuando la foto guardada ya no se espera: el hilo que la lee la descarta. */
-    private var vistaGen = 0
+    internal var vistaGen = 0
 
     /** La nota que se está leyendo del disco para mostrar. */
-    private var loadingId: String? = null
+    internal var loadingId: String? = null
 
     /** Títulos de las notas, para las pestañas. */
-    private val titles = HashMap<String, String>()
+    internal val titles = HashMap<String, String>()
 
-    private var pens: List<Pen> = emptyList()
-    private var selected = 0
-    private var mode = Mode.PEN
+    internal var pens: List<Pen> = emptyList()
+    internal var selected = 0
+    internal var mode = Mode.PEN
 
     /** A qué volver cuando se apaga el láser. */
-    private var previousMode = Mode.PEN
+    internal var previousMode = Mode.PEN
 
     /** Qué falta escribir. No se baja al encolar: recién cuando el archivo quedó en disco. */
-    private val saves = EditorSave()
+    internal val saves = EditorSave()
 
     /** Escritura en curso, para esperarla al pausar o al salir. */
-    private var saving: Saving? = null
+    internal var saving: Saving? = null
 
-    private val handler = Handler(Looper.getMainLooper())
+    internal val handler = Handler(Looper.getMainLooper())
 
     /** El próximo autosave también rehace la miniatura: es el reintento de un guardado que la pedía. */
-    private var autosaveThumbnail = false
-    private val autosave = Runnable {
+    internal var autosaveThumbnail = false
+    internal val autosave = Runnable {
         val thumb = autosaveThumbnail
         autosaveThumbnail = false
         save(withThumbnail = thumb)
@@ -217,8 +239,8 @@ class EditorActivity :
     }
 
     /** Qué hacer con el diseño que se termine de agregar: ponerlo donde se pidió (la nota, una hoja). */
-    private var designTarget: ((File) -> Unit)? = null
-    private val pickDesign = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    internal var designTarget: ((File) -> Unit)? = null
+    internal val pickDesign = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val target = designTarget
         designTarget = null
         if (uri == null) return@registerForActivityResult
@@ -233,12 +255,13 @@ class EditorActivity :
     }
 
     /** "Guardar como…" de una exportación. Tiene que existir antes de que la pantalla arranque. */
-    private val exportSaver = ExportSaver(this)
+    internal val exportSaver = ExportSaver(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_editor)
+        SideBySide.watch(this)
         findViewById<View>(R.id.root).padForSystemBars { prefs.fullscreen }
         store = NoteStore.get(this)
         prefs = Prefs(this)
@@ -252,28 +275,43 @@ class EditorActivity :
         tabs = findViewById(R.id.tabs)
         tabs.callbacks = this
 
-        findViewById<View>(R.id.back).setOnClickListener { finish() }
-        findViewById<View>(R.id.search).setOnClickListener { if (searchPanel.isOpen) closeSearch() else openSearch() }
-        findViewById<View>(R.id.sheet).setOnClickListener { pickSheet(shownAnchor(it)) }
-        findViewById<View>(R.id.beside).setOnClickListener { chooseNote(shownAnchor(it), beside = true) }
+        // Con dos notas a la vista hay una sola franja arriba: la flecha y los botones actúan sobre
+        // la nota que se está usando (la última que se tocó), esté en la mitad que esté.
+        findViewById<View>(R.id.back).setOnClickListener { leaveEditor() }
+        findViewById<View>(R.id.search).setOnClickListener { target().toggleSearch() }
+        findViewById<View>(R.id.sheet).setOnClickListener { val t = target(); t.pickSheet(t.popupAnchor(it, this)) }
+        findViewById<View>(R.id.beside).setOnClickListener { val t = target(); t.chooseNote(t.popupAnchor(it, this), beside = true) }
         findViewById<ImageButton>(R.id.dark).apply {
             setImageResource(if (isDark) R.drawable.ic_light else R.drawable.ic_dark)
             contentDescription = getString(if (isDark) R.string.light_mode else R.string.dark_mode)
             setOnClickListener { toggleDark() }
         }
-        findViewById<View>(R.id.fit).setOnClickListener { canvas.fitToContent(animate = true) }
+        findViewById<View>(R.id.fit).setOnClickListener { target().canvas.fitToContent(animate = true) }
         findViewById<View>(R.id.export).setOnClickListener { v ->
-            Popups.exportFormats(this, shownAnchor(v)) { format, saveAs -> export(format, saveAs) }
+            val t = target()
+            Popups.exportFormats(t, t.popupAnchor(v, this)) { format, saveAs -> t.export(format, saveAs) }
         }
         findViewById<View>(R.id.fullscreen).setOnClickListener { setFullscreen(true) }
+        findViewById<View>(R.id.node_map).apply {
+            tip(contentDescription)
+            setOnClickListener { showOnMap() }
+        }
+        findViewById<View>(R.id.node_edit).apply {
+            tip(contentDescription)
+            setOnClickListener { editNode() }
+        }
+        findViewById<View>(R.id.node_title).setOnClickListener { editNode() }
+        findViewById<View>(R.id.node_keywords).setOnClickListener { editNode() }
+        findViewById<View>(R.id.node_links).setOnClickListener { nodeLinks(it) }
         listOf(R.id.search, R.id.sheet, R.id.beside, R.id.dark, R.id.fit, R.id.fullscreen, R.id.export).forEach {
             findViewById<View>(it).apply { tip(contentDescription) }
         }
         TopBarFit.install(findViewById(R.id.topbar))
 
         setupOverlays()
+        dropHint = DropHint(this).also { (window.decorView as ViewGroup).addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)) }
         applyColors()
-        setFullscreen(prefs.fullscreen)
+        setFullscreen(prefs.fullscreen, both = false)
 
         Tabs.windows[slot]?.takeIf { it !== this && !it.isFinishing }?.finish() // una sola pantalla por ventana
         Tabs.windows[slot] = this
@@ -281,6 +319,11 @@ class EditorActivity :
         val again = savedInstanceState?.let { Tabs.lastShown(slot) }
         val id = again ?: intent.getStringExtra(EXTRA_ID) ?: Tabs.list(prefs, slot).firstOrNull() ?: return finish()
         if (savedInstanceState == null) pendingSearch = intent.getStringExtra(EXTRA_SEARCH)?.takeIf { it.isNotBlank() }
+        // Un nodo del mapa reemplaza al nodo que hubiera en las pestañas: si no, cada nodo que se
+        // abre desde el mapa deja una pestaña más.
+        if (savedInstanceState == null && store.map.isNode(id)) {
+            for (t in Tabs.list(prefs, slot)) if (t != id && store.map.isNode(t) && Tabs.showing(t) < 0) Tabs.remove(prefs, slot, t)
+        }
         loadTitles()
         openTab(id)
         // La nota que se acaba de abrir (al lado o sola) es la que se va a usar.
@@ -302,6 +345,7 @@ class EditorActivity :
         // Una nota pudo borrarse desde la lista.
         Tabs.prune(prefs) { store.file(it).exists() }
         loadTitles()
+        updateNodeBar()
     }
 
     override fun onDestroy() {
@@ -343,121 +387,24 @@ class EditorActivity :
         otherShown()?.refreshBars()
     }
 
-    /** La otra mitad, si está a la vista. */
-    private fun otherShown(): EditorActivity? = Tabs.windows[1 - slot]?.takeIf {
-        it !== this && !it.isFinishing && it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-    }
-
-    /** Si esta mitad lleva las barras: sola, o la del lado elegido. */
-    private fun holdsBars(): Boolean {
-        val other = otherShown() ?: return true
-        val mine = screenBounds()
-        val theirs = other.screenBounds()
-        return when {
-            mine.left != theirs.left -> (mine.left > theirs.left) == prefs.dockRight
-            mine.top != theirs.top -> (mine.top > theirs.top) == (prefs.toolbarY >= 0.5f)
-            else -> slot == 0
-        }
-    }
-
-    /**
-     * Dónde está esta ventana en la pantalla. Recién dividida, lo que informa el sistema puede ser
-     * todavía la ventana entera; por eso se mira la vista ya ubicada y se vuelve a decidir con cada
-     * cambio de tamaño (ver `onCreate`).
-     */
-    private fun screenBounds(): android.graphics.Rect {
-        val decor = window.decorView
-        if (decor.width > 0 && decor.height > 0) {
-            decor.getLocationOnScreen(location)
-            return android.graphics.Rect(location[0], location[1], location[0] + decor.width, location[1] + decor.height)
-        }
-        return WindowMetricsCalculator.getOrCreate().computeCurrentWindowMetrics(this).bounds
-    }
-
-    /** La mitad que muestra las barras (esta, si está sola). */
-    private fun barsWindow(): EditorActivity =
-        if (dock.isVisible) this else otherShown()?.takeIf { it.dock.isVisible } ?: this
-
-    /** Si esta es la nota que se está usando (o está sola). */
-    private fun isActive() = Tabs.activeSlot == slot || otherShown() == null
-
-    /** La nota que se está usando: la última que se tocó. */
-    private fun target(): EditorActivity = if (isActive()) this else otherShown() ?: this
-
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         // Tocar una nota (fuera de las barras) la vuelve la que se usa. No cambia nada en pantalla
         // salvo deshacer y la lupa de las barras.
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && !onBars(ev)) becomeActive()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && !onBars(ev) && !onTopButtons(ev)) becomeActive()
         return super.dispatchTouchEvent(ev)
     }
 
-    private val location = IntArray(2)
-
-    /** Si el toque cae en la barra lateral o en la de lápices. */
-    private fun onBars(ev: MotionEvent): Boolean {
-        if (!::dock.isInitialized || !dock.isVisible) return false
-        val box = dock.parent as? View ?: return false
-        box.getLocationInWindow(location)
-        val x = ev.x - location[0]
-        val y = ev.y - location[1]
-        if (dock.occupied()?.contains(x, y) == true) return true
-        return x >= toolbar.x && x < toolbar.x + toolbar.width && y >= toolbar.y && y < toolbar.y + toolbar.height
-    }
-
-    private fun becomeActive() {
-        if (Tabs.activeSlot == slot || !::dock.isInitialized) return
-        Tabs.activeSlot = slot
-        if (otherShown() != null) Diag.log("nota en uso: ventana $slot")
-        showActiveState()
-    }
-
-    /** Lo que muestran las barras de la nota que se usa: si se puede deshacer, y la lupa. */
-    private fun showActiveState() {
-        if (!::dock.isInitialized) return
-        updateUndo()
-        if (isActive()) barsWindow().dock.setLabel(ToolDock.Tool.ZOOM, null, highlighted = canvas.zoomOn)
-    }
+    internal val location = IntArray(2)
 
     /** Muestra las barras si esta mitad las lleva. */
     fun refreshBars() {
         if (!::dock.isInitialized || isFinishing) return
         splitShown = otherShown() != null
         setBarsShown(holdsBars())
+        applyTopRole()
         // Deshacer y la lupa, de la nota que se usa (pudo cerrarse la otra mitad).
         if (dock.isVisible) target().showActiveState()
-    }
-
-    private fun setBarsShown(shown: Boolean) {
-        if (dock.isVisible == shown && toolbar.isVisible == shown) return
-        if (splitShown) Diag.log("barras ${if (shown) "en" else "fuera de"} la ventana $slot")
-        dock.isVisible = shown
-        toolbar.isVisible = shown
-        timer.isVisible = shown && prefs.timerVisible
-        if (shown) {
-            // Como estaban en la otra mitad: de qué lado, plegada, el orden, dónde iba la de lápices.
-            dock.setOrder(prefs.dockOrder)
-            dock.setState(prefs.dockRight, prefs.dockCollapsed)
-            dock.setBias(prefs.dockBias)
-            toolbar.vertical = prefs.toolbarVertical
-            toolbar.placeAt(prefs.toolbarX, prefs.toolbarY)
-        }
-        keepToolbarClear()
-    }
-
-    /** Las herramientas son las mismas en las dos notas: toma las que se eligieron en la otra. */
-    private fun followTools(from: EditorActivity) {
-        pens = from.pens
-        selected = from.selected
-        mode = from.mode
-        previousMode = from.previousMode
-        if (textTool != from.textTool) {
-            textTool = from.textTool
-            canvas.placingText = textTool
-        }
-        canvas.eraserRadius = from.canvas.eraserRadius
-        canvas.partialErase = from.canvas.partialErase
-        canvas.lassoFilter = from.canvas.lassoFilter
-        applyTool(push = false)
+        showFocus()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -469,7 +416,7 @@ class EditorActivity :
     // --- Cuadros lentos ---
 
     /** Si hay dos notas a la vista (para el registro, que corre en otro hilo). */
-    @Volatile private var splitShown = false
+    @Volatile internal var splitShown = false
 
     /** Anota en diag.txt cada cuadro de esta ventana que tarda más de [SLOW_FRAME_MS], con sus partes. */
     private val slowFrames = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
@@ -489,7 +436,7 @@ class EditorActivity :
     // --- Cerrar una mitad ---
 
     /** Se abrió otra pantalla encima en esta mitad (el selector de fotos): no es que se cerró. */
-    private var childOpen = false
+    internal var childOpen = false
 
     private val closedCheck = Runnable { mergeIntoOther() }
 
@@ -509,23 +456,6 @@ class EditorActivity :
         // (arrastrando la división hasta el borde, o poniendo otra app en su lugar). Con el botón de
         // inicio se dejan de ver las dos y no pasa nada.
         if (!isChangingConfigurations && !isFinishing && !childOpen) handler.postDelayed(closedCheck, CLOSED_CHECK_MS)
-    }
-
-    /** Las pestañas de esta mitad pasan a la que quedó a la vista, y esta pantalla se cierra. */
-    private fun mergeIntoOther() {
-        if (isFinishing || lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        val other = Tabs.windows[1 - slot] ?: return
-        if (other === this || other.isFinishing || !other.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
-        leaveCurrent()
-        Tabs.moveAll(prefs, slot, 1 - slot)
-        other.tabsChanged()
-        finish()
-    }
-
-    /** Abre otra pantalla (selector, compartir) sin que esta mitad crea que la cerraron. */
-    private fun launching(action: () -> Unit) {
-        childOpen = true
-        action()
     }
 
     override fun onPause() {
@@ -582,67 +512,8 @@ class EditorActivity :
         }
     }
 
-    /** Guarda la nota que se ve y la deja en memoria para volver rápido a su pestaña. */
-    private fun leaveCurrent() {
-        val n = note ?: return
-        if (canvas.zoomOn) setZoom(false)
-        canvas.clearCapture()
-        closeSearch()
-        searchLines = null
-        if (recorder.recording) recorder.stop()
-        player.close()
-        canvas.finishPending()
-        canvas.clearSelection()
-        handler.removeCallbacks(autosave)
-        save(withThumbnail = true, wait = true)
-        // Si la escritura no terminó (o falló), la nota queda sucia en memoria. Una nota grande
-        // también: si no, la caché la tira y el trazo no se reintenta.
-        val pending = saves.rememberDirty || saves.thumbnailStale
-        NoteCache.put(NoteCache.Entry(n, history ?: History(), saves.rememberDirty, saves.thumbnailStale), always = pending)
-        meshes?.cancel()
-        meshes = null
-        Tabs.setActive(slot, null)
-        note = null
-        history = null
-        canvas.strokes = mutableListOf()
-        canvas.images = mutableListOf()
-        canvas.texts = mutableListOf()
-        canvas.widgets = mutableListOf()
-    }
-
-    private fun closeTab(id: String) {
-        val list = Tabs.list(prefs, slot)
-        if (id == note?.id) {
-            val i = list.indexOf(id)
-            val next = list.getOrNull(i + 1) ?: list.getOrNull(i - 1)
-            leaveCurrent()
-            Tabs.remove(prefs, slot, id)
-            if (next == null) finish() else openTab(next)
-        } else {
-            Tabs.remove(prefs, slot, id)
-            refreshTabs()
-        }
-    }
-
     /** La otra ventana se quedó con una de nuestras pestañas. */
     fun tabsChanged() = refreshTabs()
-
-    private fun refreshTabs() {
-        val current = note
-        val list = Tabs.list(prefs, slot).map { id -> id to ((if (id == current?.id) current.title else null) ?: titles[id] ?: "…") }
-        tabs.setTabs(list, current?.id ?: loadingId)
-    }
-
-    private fun loadTitles() {
-        store.io.execute {
-            val all = store.list()
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                for (info in all) titles[info.id] = info.title
-                refreshTabs()
-            }
-        }
-    }
 
     override fun onTabClick(id: String) {
         if (id == note?.id) rename() else openTab(id)
@@ -659,8 +530,7 @@ class EditorActivity :
         PopupMenu(this, anchor).apply {
             if (id == note?.id) menu.add(R.string.rename).setOnMenuItemClickListener { rename(); true }
             menu.add(R.string.move_beside).setOnMenuItemClickListener {
-                closeTab(id)
-                openBeside(this@EditorActivity, id, 1 - slot)
+                moveBeside(id)
                 true
             }
             menu.add(R.string.close_tab).setOnMenuItemClickListener { closeTab(id); true }
@@ -670,89 +540,30 @@ class EditorActivity :
 
     override fun onAddTab(anchor: View) = chooseNote(anchor, beside = false)
 
-    /** Elige una nota (o una nueva) para abrirla en una pestaña o en la otra mitad. */
-    private fun chooseNote(anchor: View, beside: Boolean) {
-        val here = Tabs.list(prefs, slot).toSet()
-        store.io.execute {
-            val all = store.list()
-            val folders = store.library.folders().associate { it.id to it.name }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                // Las que ya se están mostrando en alguna mitad no se ofrecen.
-                // Una nota dañada no se abre: se ve en la lista, nada más.
-                val others = all.filter { !it.damaged && Tabs.showing(it.id) < 0 && (beside || it.id !in here) }
-                val names = listOf(getString(R.string.new_note)) +
-                    others.map { info -> folders[info.folder]?.let { "${info.title}  ·  $it" } ?: info.title }
-                AlertDialog.Builder(this)
-                    .setTitle(if (beside) R.string.open_beside else R.string.open_tab)
-                    .setItems(names.toTypedArray()) { _, which ->
-                        val folder = note?.id?.let { store.library.folderOf(it) }
-                        val id = if (which == 0) createNote(store, prefs, folder).id else others[which - 1].id
-                        if (beside) openBeside(this, id, 1 - slot) else openTab(id)
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
-            }
+    // --- Arrastrar una pestaña para ver dos notas a la vez ---
+
+    internal class Drop(val zone: android.graphics.Rect?, val hot: Boolean, val label: String)
+
+    override fun onTabDragOut(id: String, title: String, rawX: Float, rawY: Float) {
+        val d = dropFor(rawX, rawY)
+        dropHint.face = Fonts.typeface(prefs.font)
+        dropHint.show(d.zone, d.hot, d.label, title, rawX, rawY)
+        otherShown()?.let {
+            it.dropHint.face = dropHint.face
+            it.dropHint.show(d.zone, d.hot, d.label, title, rawX, rawY)
         }
     }
 
-    private fun show(n: Note, h: History) {
-        note = n
-        history = h
-        titles[n.id] = n.title
-        canvas.mediaDir = store.mediaDir(n.id)
-        canvas.paperStyle = n.background
-        canvas.paperColor = n.paperColor
-        loadDesign(n)
-        canvas.pages = n.pages
-        canvas.restoreViewport(n.viewport)
-        canvas.strokes = n.strokes
-        canvas.images = n.images
-        canvas.texts = n.texts
-        canvas.widgets = n.widgets
-        updateUndo()
-        refreshTabs()
-        pageThumbs.clear()
-        updatePageStrip(snapshot = true)
-        // Una nota con hojas recién creada empieza con la primera hoja al ancho de la pantalla.
-        if (n.pages.paged && n.viewport.x == 0f && n.viewport.y == 0f && n.strokes.isEmpty() && n.images.isEmpty()) {
-            canvas.post { canvas.fitToContent() }
-        }
-        // Una nota grande puede abrir con la foto guardada y armar las mallas recién al escribir o al acercar.
-        vistaGen++
-        val gen = vistaGen
-        canvas.armVista(store.vista(n.id), n.modified, n.strokes.size, canvas.dark)
-        if (canvas.crowdedNote(n.strokes.size) && store.vista(n.id).isFile) {
-            canvas.deferMeshes()
-            val id = n.id
-            val modified = n.modified
-            val count = n.strokes.size
-            val darkNow = canvas.dark
-            store.io.execute {
-                val loaded = runCatching { VistaCache.read(store.vista(id)) }.getOrNull()
-                    ?.takeIf { it.bands.isNotEmpty() && it.matches(modified, count, darkNow) }
-                val bitmaps = loaded?.let { decodeVista(it) }
-                runOnUiThread {
-                    if (isDestroyed || gen != vistaGen || note?.id != id) {
-                        bitmaps?.forEach { it.first.recycle() }
-                        return@runOnUiThread
-                    }
-                    if (loaded != null && bitmaps != null) {
-                        canvas.adoptVista(bitmaps, loaded.scale, n.strokes)
-                        if (canvas.vistaCovers()) canvas.holdVista() else ensureMeshes()
-                    } else {
-                        bitmaps?.forEach { it.first.recycle() }
-                        ensureMeshes()
-                    }
-                }
-            }
-        } else {
-            ensureMeshes()
-        }
-        pendingSearch?.let { q ->
-            pendingSearch = null
-            canvas.post { openSearch(q) }
-        }
+    override fun onTabDragOutEnd(id: String, rawX: Float, rawY: Float, drop: Boolean) {
+        val d = dropFor(rawX, rawY)
+        dropHint.hide()
+        otherShown()?.dropHint?.hide()
+        if (!drop || !d.hot) return
+        Diag.log("pestaña llevada al lado (ventana $slot)")
+        val other = otherShown()
+        moveBeside(id)
+        // La que se llevó es la que se va a usar (una que se abre al lado ya lo es al abrirse).
+        other?.takeIf { !it.isFinishing }?.becomeActive()
     }
 
     /**
@@ -782,23 +593,12 @@ class EditorActivity :
         return super.onKeyUp(keyCode, event)
     }
 
-    private fun isPenButtonKey(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode in STYLUS_KEYS) return true
-        val d = event.device ?: return false
-        // Las teclas que manda el lápiz por Bluetooth (no las del volumen ni las de un teclado).
-        return d.name.contains("pen", ignoreCase = true) && !d.supportsSource(InputDevice.SOURCE_STYLUS) &&
-            keyCode != KeyEvent.KEYCODE_BACK
-    }
-
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus) return
         // Con dos notas en paralelo, lo que se cambió en la otra (modo, lápices) vale acá también.
         if (prefs.dark != isDark || prefs.look != lookShown) {
-            handler.removeCallbacks(autosave)
-            canvas.finishPending()
-            save(withThumbnail = false)
-            recreate()
+            refreshLook()
             return
         }
         val saved = prefs.pens
@@ -841,36 +641,6 @@ class EditorActivity :
         if (meshes == null && canvas.vistaZoomNeedsMeshes()) ensureMeshes()
     }
 
-    /** Arma las mallas si todavía se está mostrando sólo la foto. */
-    private fun ensureMeshes() {
-        val n = note ?: return
-        if (meshes != null) return
-        vistaGen++
-        canvas.resumeLive()
-        val metrics = resources.displayMetrics
-        val w = if (canvas.width > 0) canvas.width else metrics.widthPixels
-        val h = if (canvas.height > 0) canvas.height else metrics.heightPixels
-        meshes = MeshBuilder(
-            n.strokes, canvas.camera.toWorldX(w / 2f), canvas.camera.toWorldY(h / 2f),
-            onChunk = { canvas.post { canvas.meshesChanged() } },
-        ).also { it.start() }
-    }
-
-    /** Pasa las franjas PNG a la GPU. En el hilo de disco. */
-    private fun decodeVista(saved: VistaCache.Saved): List<Pair<Bitmap, RectF>>? {
-        val out = ArrayList<Pair<Bitmap, RectF>>(saved.bands.size)
-        for (b in saved.bands) {
-            val soft = BitmapFactory.decodeByteArray(b.png, 0, b.png.size) ?: run {
-                out.forEach { it.first.recycle() }
-                return null
-            }
-            val gpu = soft.copy(Bitmap.Config.HARDWARE, false)
-            if (gpu != null) soft.recycle()
-            out.add((gpu ?: soft) to RectF(b.left, b.top, b.right, b.bottom))
-        }
-        return out
-    }
-
     override fun onSelectionChanged() {
         val shown = canvas.selectionScreenBounds(selectionRect)
         val editAs = when {
@@ -894,14 +664,6 @@ class EditorActivity :
         }
     }
 
-    /** Sale del borrador y deja elegido el primer lápiz de la barra. */
-    private fun backToFirstPen() {
-        leaveTextTool()
-        selected = 0
-        mode = Mode.PEN
-        applyTool()
-    }
-
     override fun onMediaTap(media: Media) = play(media)
 
     override fun onPagesChanged(pages: PageLayout) {
@@ -912,100 +674,12 @@ class EditorActivity :
         }
     }
 
-    /** `redraw`: la lista cambió desde acá (deshacer, borrar todo) y el lienzo no lo sabe. */
-    private fun changed(redraw: Boolean) {
-        val n = note ?: return
-        n.modified = System.currentTimeMillis()
-        canvas.armVista(store.vista(n.id), n.modified, n.strokes.size, canvas.dark)
-        saves.noteEdited()
-        if (redraw) canvas.refresh()
-        updateUndo()
-        scheduleAutosave(withThumbnail = false)
-        handler.removeCallbacks(thumbsUpdate)
-        handler.postDelayed(thumbsUpdate, THUMBS_DELAY_MS)
-    }
-
     // --- Buscar en lo escrito ---
-
-    private fun openSearch(query: String? = null) {
-        val n = note ?: return
-        val box = findViewById<View>(R.id.canvas_box)
-        searchPanel.layoutParams = (searchPanel.layoutParams as FrameLayout.LayoutParams).apply {
-            width = min(dp(SearchPanel.WIDTH_DP).toInt(), box.width - dp(16f).toInt()).coerceAtLeast(dp(220f).toInt())
-        }
-        searchPanel.setMaxListHeight((box.height * 0.5f).toInt())
-        searchPanel.open(query)
-        if (searchLines == null || searchLinesAt != n.modified) readHandwriting()
-    }
-
-    private fun closeSearch() {
-        if (!searchPanel.isOpen) return
-        searchPanel.close()
-        canvas.clearFound()
-        searchHits = emptyList()
-        if (searchReading) HandText.get(this).cancel()
-        searchReading = false
-    }
-
-    /** Lee la letra de la nota (lo que cambió desde la última vez) y después busca. */
-    private fun readHandwriting() {
-        val n = note ?: return
-        val at = n.modified
-        searchReading = true
-        searchPanel.setStatus("Leyendo la letra…")
-        HandText.get(this).read(n.id, at, n.strokes.toList(), n.texts.toList(), progress = { text ->
-            if (note === n && searchPanel.isOpen) searchPanel.setStatus(text)
-        }) { lines, error ->
-            if (note !== n) return@read
-            searchReading = false
-            if (lines != null) {
-                searchLines = lines
-                searchLinesAt = at
-            }
-            if (error != null) searchPanel.setStatus(error) else runSearch()
-        }
-    }
 
     override fun onSearch(query: String) {
         val n = note ?: return
         // Se escribió algo desde la última lectura: se vuelve a leer (sólo lo nuevo) y se busca.
         if (!searchReading && (searchLines == null || searchLinesAt != n.modified)) readHandwriting() else runSearch()
-    }
-
-    private fun runSearch() {
-        val n = note ?: return
-        val shown = searchPanel.query
-        val q = Find.normalize(shown)
-        val lines = searchLines
-        if (q.isEmpty() || lines == null) {
-            searchHits = emptyList()
-            searchPanel.setResults(emptyList())
-            canvas.clearFound()
-            if (!searchReading) {
-                searchPanel.setStatus(
-                    when {
-                        lines == null -> null
-                        lines.isEmpty() -> "No hay nada escrito para buscar."
-                        else -> "Se puede buscar en ${count(lines.size, "renglón", "renglones")}."
-                    },
-                )
-            }
-            return
-        }
-        val hits = ArrayList<Pair<HandText.Line, HandText.Match>>()
-        for (line in lines) line.match(q)?.let { hits.add(line to it) }
-        // Primero lo que está tal cual; después lo parecido (la letra reconocida tiene errores).
-        hits.sortBy { it.second.errors }
-        searchHits = hits.map { it.first }
-        searchPanel.setResults(hits.map { (line, m) ->
-            SearchPanel.Result(if (n.pages.paged) "Hoja ${n.pages.pageOf((line.left + line.right) / 2, (line.top + line.bottom) / 2).coerceAtLeast(0) + 1}" else "", m.text)
-        })
-        searchPanel.setStatus(
-            (if (hits.isEmpty()) "No aparece «$shown»." else "Aparece en ${count(hits.size, "renglón", "renglones")}.") +
-                if (searchReading) " Leyendo lo último…" else "",
-        )
-        canvas.showFound(searchHits.map { RectF(it.left, it.top, it.right, it.bottom) }, -1)
-        if (hits.isNotEmpty()) onPick(0)
     }
 
     override fun onPick(k: Int) {
@@ -1016,41 +690,9 @@ class EditorActivity :
 
     override fun onSearchClose() = closeSearch()
 
-    private fun count(k: Int, one: String, many: String) = if (k == 1) "1 $one" else "$k $many"
-
     // --- Miniaturas de las hojas ---
 
-    /** Muestra la tira si la nota tiene hojas; con `snapshot`, le pasa una copia nueva de la nota. */
-    private fun updatePageStrip(snapshot: Boolean) {
-        val n = note
-        val paged = n != null && n.pages.paged
-        pageStrip.visibility = if (paged) View.VISIBLE else View.GONE
-        if (!paged || n == null) {
-            keepToolbarClear()
-            return
-        }
-        pageStrip.setSide(left = dock.right)
-        pageStrip.setPages(canvas.pageCount, n.pages.height / n.pages.width, n.pages.names)
-        if (snapshot) {
-            pageThumbs.update(
-                PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor, store.designFile(n.id)),
-            )
-            pageStrip.refresh()
-        }
-        pageStrip.setCurrent(canvas.currentPage())
-        keepToolbarClear()
-    }
-
     // --- Lupa ---
-
-    private fun setZoom(on: Boolean) {
-        if (on && (mode == Mode.LASSO || mode == Mode.LASER)) {
-            mode = Mode.PEN
-            applyTool()
-        }
-        canvas.setZoom(on)
-        if (isActive()) barsWindow().dock.setLabel(ToolDock.Tool.ZOOM, null, highlighted = on)
-    }
 
     override fun onZoomChanged() {
         val r = RectF()
@@ -1080,76 +722,11 @@ class EditorActivity :
 
     override fun onPageLabel(k: Int) = renamePage(k)
 
-    private fun renamePage(k: Int) {
-        askText("Nombre de la hoja ${k + 1}", canvas.pages.nameOf(k)) { canvas.renamePage(k, it) }
-    }
-
     override fun onStripCollapsed(collapsed: Boolean) {
         prefs.pageStripCollapsed = collapsed
     }
 
-    private fun scheduleAutosave(withThumbnail: Boolean) {
-        autosaveThumbnail = withThumbnail
-        handler.removeCallbacks(autosave)
-        handler.postDelayed(autosave, AUTOSAVE_MS)
-    }
-
-    /**
-     * Encola la nota en el hilo de disco. Con `wait`, espera a que el sync y el rename terminen
-     * (con tope [EditorSave.WAIT_MS]) para que al pausar o al salir el proceso no muera con el
-     * archivo a medias. Si la escritura falla, la nota sigue sucia y se reintenta.
-     */
-    private fun save(withThumbnail: Boolean, wait: Boolean = false) {
-        val n = note
-        if (n != null && canvas.busy) {
-            // Lo elegido está fuera de la nota mientras se mueve: se guarda cuando vuelva.
-            scheduleAutosave(withThumbnail = false)
-        } else if (n != null) {
-            val attempt = saves.begin(withThumbnail, thumbnailMissing = !store.thumbnail(n.id).exists())
-            if (attempt != null) {
-                n.viewport = Viewport(
-                    canvas.camera.toWorldX(0f), canvas.camera.toWorldY(0f), canvas.camera.zoom,
-                    canvas.width.toFloat(), canvas.height.toFloat(),
-                )
-                val future = store.save(n, attempt.withThumbnail)
-                val job = Saving(attempt, n.id, future)
-                saving = job
-                future.whenComplete { _, error ->
-                    if (Looper.myLooper() == Looper.getMainLooper()) settle(job, error)
-                    else handler.post { settle(job, error) }
-                }
-                // Al salir de la nota, su letra se pone al día para la búsqueda (sólo lo que cambió).
-                if (withThumbnail && n.modified != searchLinesAt) HandText.get(this).update(n.id, n.modified, n.strokes.toList(), n.texts.toList())
-                // Escribiendo mucho rato seguido, de vez en cuando también se sube la copia.
-                CloudBackup.get(this).backup(minIntervalMs = CloudBackup.WHILE_WRITING_MS)
-            }
-        }
-        if (wait) awaitSaving()
-    }
-
-    /** Espera la escritura en curso. Si se vence el tope, la nota sigue sucia y el hilo de disco sigue. */
-    private fun awaitSaving() {
-        val job = saving ?: return
-        val outcome = EditorSave.await(job.future) ?: return
-        if (outcome.timedOut) return
-        settle(job, outcome.error)
-    }
-
-    /** Corre en el hilo de la pantalla, una sola vez por escritura. */
-    private fun settle(job: Saving, error: Throwable?) {
-        if (!job.claim()) return
-        if (note?.id != job.noteId) return
-        if (error != null) {
-            if (saves.failed(job.attempt) && !isDestroyed) {
-                toast("No se pudo guardar: ${error.message}", long = true)
-                scheduleAutosave(withThumbnail = job.attempt.withThumbnail)
-            }
-        } else {
-            saves.succeed(job.attempt)
-        }
-    }
-
-    private class Saving(
+    internal class Saving(
         val attempt: EditorSave.Attempt,
         val noteId: String,
         val future: Future<*>,
@@ -1161,141 +738,7 @@ class EditorActivity :
         }
     }
 
-    private fun updateUndo() {
-        if (!::dock.isInitialized || !isActive()) return
-        val h = history
-        // Las barras pueden estar en la otra mitad: muestran lo de la nota que se usa.
-        barsWindow().toolbar.setUndoState(h?.canUndo == true, h?.canRedo == true)
-    }
-
     // --- Barras ---
-
-    private fun setupOverlays() {
-        val box = findViewById<FrameLayout>(R.id.canvas_box)
-        fun wrap() = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
-        dock = ToolDock(this)
-        dock.callbacks = this
-        box.addView(dock, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
-        dock.setOrder(prefs.dockOrder)
-        dock.setState(prefs.dockRight, prefs.dockCollapsed)
-        dock.setBias(prefs.dockBias)
-        dock.onPlaced = { keepToolbarClear() }
-        toolbar = FloatingToolbar(this, isDark)
-        toolbar.callbacks = this
-        toolbar.vertical = prefs.toolbarVertical
-        toolbar.placeAt(prefs.toolbarX, prefs.toolbarY)
-        box.addView(toolbar, wrap())
-        // Sólo si cambió el tamaño (pantalla dividida, girar): el listener también salta con cada
-        // cambio de adentro (el reloj, cada segundo), y si no la barra volvía a donde estaba
-        // mientras se la arrastraba.
-        box.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) {
-                toolbar.placeAt(prefs.toolbarX, prefs.toolbarY)
-                keepToolbarClear()
-            }
-        }
-        selectionBar = SelectionBar(this)
-        selectionBar.callbacks = this
-        box.addView(selectionBar, wrap())
-        recorder = RecorderBar(this)
-        recorder.onDone = ::addRecording
-        box.addView(recorder, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(12f).toInt()
-        })
-        player = AudioPlayerBar(this)
-        box.addView(player, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = dp(12f).toInt()
-        })
-        pageThumbs = PageThumbs(dp(com.octavio.tinta.ui.PageStrip.THUMB_DP).toInt())
-        pageStrip = PageStrip(this, pageThumbs)
-        pageStrip.callbacks = this
-        box.addView(pageStrip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START).apply {
-            setMargins(0, dp(10f).toInt(), 0, dp(10f).toInt())
-        })
-        pageStrip.setCollapsed(prefs.pageStripCollapsed)
-        pageStrip.setBias(prefs.pageStripBias)
-        pageStrip.onPlaced = { keepToolbarClear() }
-        pageStrip.visibility = View.GONE
-        zoomBar = ZoomBar(this)
-        zoomBar.callbacks = this
-        box.addView(zoomBar, wrap())
-        captureBar = CaptureBar(this)
-        captureBar.callbacks = this
-        box.addView(captureBar, wrap())
-        searchPanel = SearchPanel(this)
-        searchPanel.callbacks = this
-        box.addView(searchPanel, FrameLayout.LayoutParams(dp(SearchPanel.WIDTH_DP).toInt(), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-            setMargins(0, dp(8f).toInt(), dp(8f).toInt(), 0)
-        })
-        timer = TimerPanel(this)
-        timer.visibility = if (prefs.timerVisible) View.VISIBLE else View.GONE
-        timer.onHide = { showTimer(false) }
-        timer.onMoved = { fx, fy ->
-            prefs.timerX = fx
-            prefs.timerY = fy
-        }
-        timer.onTick = { text ->
-            // Escondido, el tiempo se ve en la barra lateral mientras corre o si ya terminó.
-            val show = timer.visibility != View.VISIBLE && (TimerState.running || TimerState.finished)
-            dock.setLabel(ToolDock.Tool.TIMER, if (show) text else null, highlighted = show)
-        }
-        timer.onFinished = finished@{
-            // Con dos notas a la vista, avisa sólo la mitad que tiene las barras (y el reloj).
-            if (!dock.isVisible) return@finished
-            showTimer(true)
-            toast(getString(R.string.timer_done))
-        }
-        box.addView(timer, wrap())
-        box.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) timer.placeAt(prefs.timerX, prefs.timerY)
-        }
-        exitFullscreen = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_fullscreen_exit)
-            background = getDrawable(R.drawable.bg_toolbar)
-            elevation = dp(4f)
-            alpha = 0.75f
-            contentDescription = getString(R.string.exit_fullscreen)
-            tip(contentDescription)
-            setOnClickListener { setFullscreen(false) }
-            visibility = View.GONE
-        }
-        box.addView(exitFullscreen, FrameLayout.LayoutParams(dp(44f).toInt(), dp(44f).toInt(), Gravity.TOP or Gravity.START).apply {
-            setMargins(dp(10f).toInt(), dp(10f).toInt(), 0, 0)
-        })
-        textEditor = TextBoxEditor(this)
-        // "Atrás" con el cuadro de texto abierto lo cierra (como tocar afuera) en vez de cerrar la nota.
-        val textBack = object : androidx.activity.OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() = textEditor.dismiss()
-        }
-        onBackPressedDispatcher.addCallback(this, textBack)
-        textEditor.onOpenChanged = { textBack.isEnabled = it }
-        box.addView(textEditor, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        pens = prefs.pens
-        selected = prefs.selectedPen.coerceIn(0, pens.lastIndex)
-        mode = prefs.mode.takeIf { it != Mode.LASER && it != Mode.CAPTURE } ?: Mode.PEN
-        canvas.eraserRadius = prefs.eraserRadius
-        canvas.partialErase = prefs.eraserPartial
-        canvas.lassoFilter = prefs.lassoFilter
-        canvas.holdToErase = prefs.holdToErase
-        canvas.holdForShapes = prefs.holdForShapes
-        canvas.fingerUndo = prefs.fingerUndo
-        applyTool()
-    }
-
-    private fun applyTool(push: Boolean = true) {
-        canvas.pen = pens[selected]
-        canvas.mode = mode
-        toolbar.setPens(pens, selected, mode)
-        dock.setActive(when {
-            textTool -> ToolDock.Tool.TEXT
-            mode == Mode.LASER -> ToolDock.Tool.LASER
-            else -> null
-        })
-        prefs.selectedPen = selected
-        prefs.mode = mode
-        // La otra nota a la vista usa las mismas herramientas.
-        if (push) otherShown()?.followTools(this)
-    }
 
     override fun onPenClick(index: Int, button: View) {
         leaveTextTool()
@@ -1336,17 +779,6 @@ class EditorActivity :
         applyTool()
     }
 
-    private fun deletePen(index: Int) {
-        if (pens.size <= 1 || index !in pens.indices) return
-        pens = pens.toMutableList().also { it.removeAt(index) }
-        selected = when {
-            selected > index -> selected - 1
-            else -> selected.coerceAtMost(pens.lastIndex)
-        }
-        prefs.pens = pens
-        applyTool()
-    }
-
     /** Mantener apretada la manija de la barra: borrar todos los lápices o volver a los de siempre. */
     override fun onGripLongPress(grip: View) {
         PopupMenu(this, grip).apply {
@@ -1380,40 +812,6 @@ class EditorActivity :
         prefs.pens = pens
         applyTool()
         toolbar.post { toolbar.penButton(selected)?.let { editPen(selected, it) } }
-    }
-
-    private fun editPen(index: Int, anchor: View) {
-        Popups.pen(
-            this, anchor, pens[index], isDark,
-            savedColors = { prefs.savedColors },
-            onSaveColor = { c -> prefs.savedColors = (listOf(c) + prefs.savedColors).distinct().take(MAX_SAVED_COLORS) },
-            onForgetColor = { c ->
-                prefs.savedColors = prefs.savedColors - c
-                hint("Color quitado de la paleta")
-            },
-            canDelete = pens.size > 1,
-            holdForShapes = canvas.holdForShapes,
-            onHoldForShapes = {
-                canvas.holdForShapes = it
-                prefs.holdForShapes = it
-            },
-            holdToErase = canvas.holdToErase,
-            onHoldToErase = {
-                canvas.holdToErase = it
-                prefs.holdToErase = it
-            },
-            onChange = { pen ->
-                pens = pens.toMutableList().also { it[index] = pen }
-                prefs.pens = pens
-                applyTool()
-            },
-            onDelete = { deletePen(index) },
-            fingerUndo = canvas.fingerUndo,
-            onFingerUndo = {
-                canvas.fingerUndo = it
-                prefs.fingerUndo = it
-            },
-        )
     }
 
     override fun onEraserClick(button: View) {
@@ -1459,65 +857,6 @@ class EditorActivity :
 
     // --- Colores de Configuración ---
 
-    /** Los colores elegidos para la barra de arriba, las barras de herramientas y la pestaña. */
-    private fun applyColors() {
-        prefs.topBarColor?.let { c ->
-            Chrome.paint(findViewById(R.id.topbar), c)
-            // Arriba, detrás de la barra del sistema, el mismo color (abajo queda el de siempre).
-            val root = findViewById<View>(R.id.root)
-            val rest = getColor(R.color.chrome)
-            root.background = object : android.graphics.drawable.ColorDrawable(rest) {
-                private val top = android.graphics.Paint().apply { color = c }
-                override fun draw(canvas: android.graphics.Canvas) {
-                    super.draw(canvas)
-                    canvas.drawRect(0f, 0f, bounds.width().toFloat(), root.paddingTop.toFloat(), top)
-                }
-            }
-            WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = !Chrome.isDark(c)
-        }
-        tabs.barColor = prefs.topBarColor
-        tabs.activeColor = prefs.tabColor
-        prefs.toolsColor?.let { c ->
-            Chrome.paint(toolbar, c)
-            dock.paint(c)
-            pageStrip.paint(c)
-            for (bar in listOf(selectionBar, captureBar, zoomBar, timer, searchPanel)) Chrome.paint(bar, c)
-            timer.textColor = Chrome.ink(c)
-            searchPanel.barColor = c
-        }
-        val bar = prefs.toolsColor
-        toolbar.setIndicatorColor(if (bar != null) Chrome.ink(bar) else getColor(R.color.ink))
-        pageStrip.setFont(prefs.font)
-        tabs.setFont(prefs.font)
-        Fonts.apply(window.decorView, prefs.font)
-    }
-
-    /** Barras de un costado: la de lápices, la lupa, el reloj y lo elegido no pueden taparlas. */
-    private fun edgeObstacles(): List<RectF> {
-        val rects = ArrayList<RectF>()
-        if (::dock.isInitialized && dock.isVisible) dock.occupied()?.let(rects::add)
-        if (::pageStrip.isInitialized && pageStrip.visibility == View.VISIBLE) pageStrip.occupied()?.let(rects::add)
-        return rects
-    }
-
-    private fun keepToolbarClear() {
-        if (!::toolbar.isInitialized || !::dock.isInitialized) return
-        val rects = edgeObstacles()
-        toolbar.setBlocked(rects)
-        if (::selectionBar.isInitialized) selectionBar.setBlocked(rects)
-        if (::zoomBar.isInitialized) zoomBar.setBlocked(rects)
-        if (::timer.isInitialized) timer.setBlocked(rects)
-        if (::textEditor.isInitialized) textEditor.setBlocked(rects)
-    }
-
-    private fun leaveTextTool() {
-        textTool = false
-        if (::canvas.isInitialized) canvas.placingText = false
-        if (::dock.isInitialized) dock.setActive(if (mode == Mode.LASER) ToolDock.Tool.LASER else null)
-        // El texto es una herramienta más: se apaga también en la otra nota.
-        otherShown()?.takeIf { it.textTool }?.leaveTextTool()
-    }
-
     // --- Captura ---
 
     override fun onCaptureClick(button: View) {
@@ -1557,74 +896,6 @@ class EditorActivity :
 
     override fun onCaptureCopy() = copyCapture(dismiss = true)
 
-    /**
-     * Deja la captura en el portapapeles de la nota y en el del sistema. `dismiss` cierra el recuadro
-     * (el botón Copiar); al marcar el área no, para poder guardarla o compartirla después.
-     */
-    private fun copyCapture(dismiss: Boolean) {
-        val token = ++captureCopy
-        withCapture { bytes, area ->
-            if (token != captureCopy) return@withCapture
-            val file = NoteStore.keep(File(filesDir, "portapapeles").apply { mkdirs() }, bytes)
-            val clip = Clipboard.Clip(
-                emptyList(), listOf(NoteImage(area.left, area.top, area.width(), area.height(), 0f, file)), emptyList(), emptyList(), RectF(area),
-            )
-            val written = runCatching { writeClipboardImage(bytes, token) }
-            val uri = written.getOrNull()
-            val error = written.exceptionOrNull()?.message
-            runOnUiThread {
-                if (token != captureCopy) return@runOnUiThread
-                Clipboard.clip = clip
-                if (uri != null) {
-                    runCatching {
-                        getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-                            ClipData.newUri(contentResolver, getString(R.string.capture), uri),
-                        )
-                    }.onFailure { e -> toast("No se pudo copiar al portapapeles del sistema: ${e.message}", long = true) }
-                } else if (error != null) {
-                    toast("No se pudo copiar al portapapeles del sistema: $error", long = true)
-                }
-                hint(getString(R.string.capture_copied), long = true)
-                if (dismiss) canvas.clearCapture()
-            }
-        }
-    }
-
-    /**
-     * PNG en Imágenes/Tinta para el portapapeles del sistema. Un content URI de la galería sí lo
-     * pueden abrir otras apps; el de un archivo privado de la app llega sin permiso y pegar no muestra nada.
-     * Es siempre el mismo archivo. Null si esta copia ya quedó vieja.
-     */
-    private fun writeClipboardImage(bytes: ByteArray, token: Int): Uri? = synchronized(clipboardWrite) {
-        if (token != captureCopy) return null
-        val saved = prefs.clipboardImage?.let { runCatching { Uri.parse(it) }.getOrNull() }
-        if (saved != null) {
-            val wrote = runCatching {
-                contentResolver.openOutputStream(saved)?.use { it.write(bytes) } ?: error("no se pudo escribir")
-            }.isSuccess
-            if (wrote) return if (token == captureCopy) saved else null
-            prefs.clipboardImage = null
-        }
-        if (token != captureCopy) return null
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "Tinta portapapeles.png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Tinta")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            ?: error("no se pudo crear la imagen")
-        try {
-            contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no se pudo escribir la imagen")
-            contentResolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-        } catch (e: Exception) {
-            contentResolver.delete(uri, null, null)
-            throw e
-        }
-        prefs.clipboardImage = uri.toString()
-        if (token != captureCopy) null else uri
-    }
-
     override fun onCaptureSave() = withCapture { bytes, _ ->
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, captureName() + ".png")
@@ -1660,52 +931,6 @@ class EditorActivity :
         }
     }
 
-    /**
-     * Arma la imagen de lo capturado (en otro hilo, con una copia de la nota) y se la pasa a
-     * `action`, que también corre en ese hilo. Se dibuja la nota misma, no la pantalla: sale
-     * nítida, en colores claros y sin los botones encima.
-     */
-    private fun withCapture(action: (ByteArray, RectF) -> Unit) {
-        val n = note ?: return
-        val area = captureArea?.let(::RectF) ?: return
-        canvas.finishPending()
-        val strokes = n.strokes.toList()
-        val images = n.images.toList()
-        val texts = n.texts.toList()
-        val widgets = n.widgets.toList()
-        val background = n.background
-        val pages = n.pages
-        val pageCount = canvas.pageCount
-        val paperColor = n.paperColor
-        val design = store.designFile(n.id)
-        // Al menos 3 px por dp, o lo de la pantalla si está más cerca, sin pasar de 4096 px de
-        // lado ni de 12 Mpx.
-        val wanted = maxOf(CAPTURE_PX_PER_DP, canvas.camera.scale)
-        val scale = min(wanted, min(CAPTURE_MAX_SIDE / maxOf(area.width(), area.height()), kotlin.math.sqrt(CAPTURE_MAX_PIXELS / (area.width() * area.height()))))
-        hint(getString(R.string.capture_working))
-        Thread({
-            val result = runCatching {
-                val bitmap = Render.area(strokes, images, texts, widgets, background, pages, pageCount, area, scale, paperColor, design)
-                val out = ByteArrayOutputStream()
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                bitmap.recycle()
-                action(out.toByteArray(), area)
-            }
-            result.onFailure { e -> runOnUiThread { toast("No se pudo hacer la captura: ${e.message}", long = true) } }
-        }, "tinta-captura").start()
-    }
-
-    /** La captura como archivo para compartir o copiar a otra app (uno nuevo cada vez). */
-    private fun exportFile(bytes: ByteArray): File {
-        val dir = File(cacheDir, "exports").apply { mkdirs() }
-        return File(dir, captureName() + ".png").apply { writeBytes(bytes) }
-    }
-
-    private fun captureName(): String {
-        val time = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date())
-        return Render.fileName("${note?.title ?: "Tinta"} $time")
-    }
-
     override fun onUndo() {
         target().undoRedo { it.undo() }
     }
@@ -1717,15 +942,6 @@ class EditorActivity :
     override fun onFingerUndo() = onUndo()
 
     override fun onFingerRedo() = onRedo()
-
-    private fun undoRedo(step: (History) -> History.Edit?) {
-        val n = note ?: return
-        val h = history ?: return
-        canvas.clearSelection()
-        val edit = step(h) ?: return
-        if (edit.affects(n.images) || edit.affects(n.texts) || edit.affects(n.widgets)) canvas.elementsChanged()
-        changed(redraw = true)
-    }
 
     override fun onMoved(fx: Float, fy: Float) {
         prefs.toolbarX = fx
@@ -1802,34 +1018,6 @@ class EditorActivity :
         }
     }
 
-    private fun showTimer(show: Boolean) {
-        timer.visibility = if (show) View.VISIBLE else View.GONE
-        prefs.timerVisible = show
-        if (show) timer.post { timer.placeAt(prefs.timerX, prefs.timerY) }
-        val label = !show && (TimerState.running || TimerState.finished)
-        dock.setLabel(ToolDock.Tool.TIMER, if (label) TimerState.text() else null, highlighted = label)
-    }
-
-    /**
-     * Pantalla completa: se esconden las barras del sistema (vuelven un momento deslizando desde el
-     * borde) y la barra de arriba; queda un botoncito para salir.
-     */
-    private fun setFullscreen(on: Boolean) {
-        prefs.fullscreen = on
-        findViewById<View>(R.id.topbar).visibility = if (on) View.GONE else View.VISIBLE
-        findViewById<View>(R.id.topbar_divider).visibility = if (on) View.GONE else View.VISIBLE
-        exitFullscreen.visibility = if (on) View.VISIBLE else View.GONE
-        val controller = WindowCompat.getInsetsController(window, window.decorView)
-        if (on) {
-            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        }
-        // Que el lugar de las barras del sistema se saque (o vuelva) ya, sin esperar al sistema.
-        androidx.core.view.ViewCompat.requestApplyInsets(findViewById(R.id.root))
-    }
-
     override fun onDockOrder(order: List<ToolDock.Tool>) {
         prefs.dockOrder = order
     }
@@ -1853,154 +1041,6 @@ class EditorActivity :
     override fun onStripBias(bias: Float) {
         prefs.pageStripBias = bias
         keepToolbarClear()
-    }
-
-    /** Agregar, insertar o borrar hojas. En una nota infinita, primero hay que elegir un tamaño. */
-    private fun pagesMenu(anchor: View) {
-        if (!canvas.pages.paged) {
-            hint(getString(R.string.pages_need_size), long = true)
-            pickSheet(shownAnchor(findViewById(R.id.sheet)))
-            return
-        }
-        val k = canvas.currentPage()
-        fun shift(at: Int, delete: Boolean) {
-            loading.visibility = View.VISIBLE
-            canvas.shiftPages(at, delete) { loading.visibility = View.GONE }
-        }
-        Popups.pages(
-            this, anchor, k, canvas.pageCount,
-            horizontal = canvas.pages.horizontal,
-            stripShown = !pageStrip.collapsed,
-            onDirection = { horizontal ->
-                loading.visibility = View.VISIBLE
-                canvas.setDirection(horizontal) { loading.visibility = View.GONE }
-            },
-            onToggleStrip = {
-                pageStrip.setCollapsed(!pageStrip.collapsed)
-                prefs.pageStripCollapsed = pageStrip.collapsed
-            },
-            onAddAtEnd = { canvas.addPageAtEnd() },
-            onInsert = { after ->
-                val at = if (after) k + 1 else k
-                val noteBg = note?.background ?: canvas.paperStyle
-                fun insert(bg: Background) {
-                    loading.visibility = View.VISIBLE
-                    canvas.insertSheet(at, bg) { loading.visibility = View.GONE }
-                }
-                Popups.backgrounds(this, anchor, "Fondo de la hoja nueva", noteBg, isDark, designChoices { insert(Background.CUSTOM) }) { bg -> insert(bg) }
-            },
-            onDuplicate = {
-                loading.visibility = View.VISIBLE
-                canvas.duplicatePage(k) { loading.visibility = View.GONE }
-            },
-            onRename = { renamePage(k) },
-            onPagePaper = {
-                val noteBg = note?.background ?: canvas.paperStyle
-                Popups.backgrounds(
-                    this, anchor, "Fondo de esta hoja", canvas.pages.paperOf(k, noteBg), isDark,
-                    designChoices { canvas.setPagePaper(k, Background.CUSTOM) },
-                ) { bg -> canvas.setPagePaper(k, bg) }
-            },
-            onDelete = {
-                confirm(getString(R.string.delete_page, k + 1), getString(R.string.delete)) { shift(k, delete = true) }
-            },
-        )
-    }
-
-    /** Tamaño de una figura plana al insertarla, en dp de pantalla. */
-    private fun figureSize(f: Figure2D) = when (f.kind) {
-        FigureKind.SQUARE, FigureKind.CIRCLE, FigureKind.PENTAGON, FigureKind.HEXAGON,
-        FigureKind.DIAMOND, FigureKind.TRIANGLE,
-        -> 340f to 340f
-        else -> 420f to 280f
-    }
-
-    /** Los gráficos y figuras nuevos salen del color del lápiz elegido (si no es un resaltador). */
-    private fun widgetColor() = pens[selected].takeIf { it.tool != Tool.HIGHLIGHTER }?.color ?: Tool.INK_COLORS[1]
-
-    /** Pone el widget en el centro de lo que se ve, de `w`×`h` dp de pantalla (o menos, si no entra). */
-    private fun insertWidget(widget: Widget, w: Float, h: Float) {
-        val view = canvas.visibleWorld(RectF())
-        val center = canvas.visibleCenter()
-        val zoom = canvas.camera.zoom
-        val f = min(1f, min(view.width() * 0.8f / (w / zoom), view.height() * 0.8f / (h / zoom)))
-        val ww = w / zoom * f
-        val hh = h / zoom * f
-        canvas.clearSelection()
-        mode = Mode.LASSO
-        applyTool()
-        canvas.insert(emptyList(), listOf(widget.placed(center.x - ww / 2, center.y - hh / 2, ww, hh)))
-    }
-
-    private fun startRecording() {
-        val n = note ?: return
-        player.close()
-        val file = File(store.mediaDir(n.id), "voz-${UUID.randomUUID().toString().take(8)}.m4a")
-        if (!recorder.start(file)) toast("No se pudo usar el micrófono")
-    }
-
-    private fun addRecording(file: File, ms: Long) {
-        if (note == null || file.parentFile != canvas.mediaDir) {
-            file.delete()
-            return
-        }
-        insertWidget(Media(0f, 0f, 0f, 0f, MediaKind.AUDIO, file, null, ms), 260f, 64f)
-    }
-
-    private fun addVideo(uri: Uri) {
-        val n = note ?: return
-        val dir = store.mediaDir(n.id)
-        hint("Agregando el video…")
-        Thread({
-            val result = runCatching { Imports.video(contentResolver, uri, dir) }
-            runOnUiThread {
-                if (note?.id != n.id) return@runOnUiThread
-                result.onSuccess { v ->
-                    val w = 480f
-                    val h = (w * v.height / v.width.coerceAtLeast(1)).coerceIn(160f, 640f)
-                    insertWidget(Media(0f, 0f, 0f, 0f, MediaKind.VIDEO, v.file, v.thumb, v.durationMs), w, h)
-                }.onFailure { toast("No se pudo agregar el video: ${it.message}", long = true) }
-            }
-        }, "tinta-video").start()
-    }
-
-    private fun play(media: Media) {
-        if (!media.file.exists()) {
-            toast("No encuentro el archivo")
-            return
-        }
-        if (media.kind == MediaKind.VIDEO) {
-            player.close()
-            VideoPlayer.show(this, media.file)
-        } else {
-            player.play(media.file)
-        }
-    }
-
-    /** Los stickers para pegar uno; con `at` (del mundo), ahí, y si no, en el centro de la pantalla. */
-    private fun showStickers(anchor: View, at: android.graphics.PointF? = null) {
-        val stickers = Stickers(this)
-        Thread({
-            val list = stickers.list()
-            val thumbs = list.map { BitmapFactory.decodeFile(it.thumbnail.path) }
-            runOnUiThread {
-                if (isDestroyed) return@runOnUiThread
-                Popups.stickers(
-                    this, anchor, thumbs,
-                    onPick = { i ->
-                        Thread({
-                            val clip = runCatching { stickers.load(list[i]) }.getOrNull()
-                            runOnUiThread { clip?.let { paste(it, at) } ?: toast("No se pudo abrir el sticker") }
-                        }, "tinta-sticker").start()
-                    },
-                    onDelete = { i ->
-                        confirm(getString(R.string.delete_sticker), getString(R.string.delete)) {
-                            Thread({ stickers.delete(list[i]) }, "tinta-sticker").start()
-                        }
-                    },
-                )
-            }
-        }, "tinta-sticker").start()
     }
 
     // --- Lo elegido con el lazo ---
@@ -2058,72 +1098,12 @@ class EditorActivity :
         editSelectedText()
     }
 
-    /** Escribir o cambiar un texto adentro de su recuadro. */
-    private fun openTextEditor(screen: RectF, initial: String, size: Float, font: String, color: Int, newBox: Boolean) {
-        textEditor.open(
-            screen, initial, size, font, Appearance.ink(color, Tool.PEN, isDark), canvas.camera.scale, edgeObstacles(),
-            onDone = { value, chosenSize, chosenFont ->
-                prefs.textSize = chosenSize
-                prefs.textFont = chosenFont
-                if (newBox) {
-                    val box = pendingTextBox
-                    if (box != null) {
-                        canvas.insert(
-                            emptyList(), emptyList(),
-                            listOf(NoteText(box.left, box.top, box.width(), box.height(), value, chosenSize, color, chosenFont, clip = true)),
-                        )
-                    }
-                    pendingTextBox = null
-                    textTool = false
-                    mode = Mode.LASSO
-                    applyTool()
-                } else {
-                    val current = canvas.selectedText
-                    if (current != null) {
-                        canvas.replaceSelectedText(
-                            NoteText(current.left, current.top, current.width, current.height, value, chosenSize, current.color, chosenFont, current.clip),
-                        )
-                    }
-                    if (textTool) canvas.placingText = true
-                }
-            },
-            onCancel = {
-                val wasNew = pendingTextBox != null
-                pendingTextBox = null
-                if (wasNew) {
-                    // Cancelar un recuadro nuevo apaga la herramienta: el lápiz vuelve a escribir.
-                    leaveTextTool()
-                    applyTool()
-                } else if (textTool) {
-                    canvas.placingText = true
-                }
-            },
-        )
-    }
-
-    private fun editSelectedText() {
-        val current = canvas.selectedText ?: return
-        canvas.placingText = false
-        val world = RectF(current.left, current.top, current.left + current.width, current.top + current.height)
-        val screen = RectF()
-        canvas.mapToScreen(world, screen)
-        pendingTextBox = null
-        openTextEditor(screen, current.text, current.size, current.font, current.color, newBox = false)
-    }
-
     override fun onStickerSelection() {
         val clip = canvas.selectionClip() ?: return
         Thread({
             val ok = runCatching { Stickers(this).save(clip) }.isSuccess
             runOnUiThread { if (ok) hint(getString(R.string.sticker_saved)) else toast("No se pudo guardar el sticker") }
         }, "tinta-sticker").start()
-    }
-
-    private fun paste(clip: Clipboard.Clip, at: android.graphics.PointF? = null) {
-        if (note == null) return
-        mode = Mode.LASSO
-        applyTool()
-        canvas.paste(clip, at?.x, at?.y)
     }
 
     /** Mantener apretado con el lazo en un lugar vacío: pegar ahí. */
@@ -2138,291 +1118,60 @@ class EditorActivity :
         )
     }
 
-    /** Recorta la imagen: la parte que queda ocupa en la hoja el mismo lugar que ocupaba. */
-    private fun crop(image: NoteImage) {
-        val dir = canvas.mediaDir ?: return
-        Thread({
-            val preview = Elements.decode(image.file, 1600, hardware = false)
-            runOnUiThread {
-                if (preview == null) {
-                    toast("No se pudo abrir la imagen")
-                    return@runOnUiThread
-                }
-                CropDialog.show(this, preview) { r ->
-                    Thread({
-                        val result = runCatching {
-                            val full = BitmapFactory.decodeFile(image.file.path) ?: error("no se pudo leer la imagen")
-                            val x = (r.left * full.width).toInt().coerceIn(0, full.width - 1)
-                            val y = (r.top * full.height).toInt().coerceIn(0, full.height - 1)
-                            val w = (r.width() * full.width).toInt().coerceIn(1, full.width - x)
-                            val h = (r.height() * full.height).toInt().coerceIn(1, full.height - y)
-                            val part = Bitmap.createBitmap(full, x, y, w, h)
-                            val out = ByteArrayOutputStream()
-                            part.compress(if (part.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 92, out)
-                            val file = NoteStore.keep(dir, out.toByteArray())
-                            // En el marco de la imagen (sin girar), el centro del recorte se corre; después se gira.
-                            val nw = image.width * r.width()
-                            val nh = image.height * r.height()
-                            val ox = (r.centerX() - 0.5f) * image.width
-                            val oy = (r.centerY() - 0.5f) * image.height
-                            val turn = Transform.rotation(Math.toRadians(image.rotation.toDouble()).toFloat(), 0f, 0f)
-                            val cx = image.centerX + turn.x(ox, oy)
-                            val cy = image.centerY + turn.y(ox, oy)
-                            NoteImage(cx - nw / 2, cy - nh / 2, nw, nh, image.rotation, file, image.locked)
-                        }
-                        runOnUiThread {
-                            result.onSuccess { canvas.replaceSelected(it, null) }
-                                .onFailure { toast("No se pudo recortar: ${it.message}", long = true) }
-                        }
-                    }, "tinta-recorte").start()
-                }
-            }
-        }, "tinta-recorte").start()
-    }
-
     // --- Acciones ---
-
-    private fun clearAll() {
-        val n = note ?: return
-        val h = history ?: return
-        canvas.clearSelection()
-        // Las páginas de un PDF quedan: son parte de la hoja.
-        val edits = listOf(
-            History.removeAt(n.strokes, n.strokes.indices.toList()),
-            History.removeAt(n.images, n.images.indices.filter { !n.images[it].locked }),
-            History.removeAt(n.texts, n.texts.indices.toList()),
-            History.removeAt(n.widgets, n.widgets.indices.toList()),
-        ).filter { it.removed.isNotEmpty() }
-        if (edits.isEmpty()) return
-        h.record(History.Group(edits))
-        canvas.elementsChanged()
-        changed(redraw = true)
-    }
-
-    /** Si el botón pasó al menú de desborde, el popup se abre desde ahí. */
-    private fun shownAnchor(preferred: View): View {
-        if (preferred.isShown) return preferred
-        val overflow = findViewById<View>(R.id.top_overflow)
-        return if (overflow != null && overflow.isShown) overflow else preferred
-    }
-
-    private fun pickSheet(anchor: View) {
-        val n = note ?: return
-        Popups.sheet(
-            this, anchor, n.pages, n.background, isDark, n.paperColor,
-            onFormat = { size, landscape -> setFormat(size, landscape) },
-            onPaperColor = { c ->
-                n.paperColor = c
-                canvas.paperColor = c
-                prefs.newPaperColor = c
-                pageThumbs.clear()
-                changed(redraw = false)
-                updatePageStrip(snapshot = true)
-            },
-            onBackground = { bg -> setNoteBackground(bg, null) },
-            designs = designChoices { f -> setNoteBackground(Background.CUSTOM, f) },
-        )
-    }
-
-    /**
-     * El fondo de toda la nota, que pasa a ser el de las notas nuevas. Con diseño propio, `design`
-     * es el de «Mis diseños» que se eligió: sólo así lo llevan también las notas nuevas.
-     */
-    private fun setNoteBackground(bg: Background, design: File?) {
-        val n = note ?: return
-        n.background = bg
-        canvas.paperStyle = bg
-        if (bg != Background.CUSTOM) {
-            prefs.newBackground = bg
-        } else if (design != null && design.parentFile == Designs.dir(this)) {
-            prefs.newBackground = bg
-            prefs.newDesign = design.name
-        }
-        changed(redraw = false)
-    }
 
     // --- Diseño propio ---
 
-    /** Decodifica el diseño propio de la nota (si tiene) fuera de la pantalla. */
-    private fun loadDesign(n: Note) {
-        canvas.design = null
-        val file = store.designFile(n.id)
-        store.io.execute {
-            val bitmap = if (file.isFile) Elements.decode(file, DESIGN_SIDE, hardware = false) else null
-            if (bitmap != null) runOnUiThread { if (note === n) canvas.design = bitmap }
-        }
-    }
+    /** La nota que muestra esta ventana. */
+    fun showingNote(): String? = note?.id
 
     /**
-     * Las opciones de diseño propio para un selector de fondo. `apply` pone el fondo donde se pidió,
-     * una vez que el diseño elegido ya es el de la nota.
+     * Cambia el título de la nota que se ve (también desde el mapa, si está abierta acá). Si es un
+     * nodo y `relink`, los nodos que lo nombraban pasan al nombre nuevo.
      */
-    private fun designChoices(apply: (File) -> Unit) = Popups.DesignChoices(
-        noteDesign = note?.let { store.designFile(it.id) }?.takeIf { it.isFile },
-        saved = Designs.list(this),
-        onPick = { f -> useDesign(f) { apply(f) } },
-        onAdd = {
-            designTarget = { f -> useDesign(f) { apply(f) } }
-            launching { pickDesign.launch(arrayOf("image/*", "application/pdf")) }
-        },
-        onRemove = { f ->
-            confirm("¿Sacar este diseño de «Mis diseños»? Las notas que ya lo usan lo conservan.", "Sacar") {
-                Designs.delete(f)
-                if (prefs.newDesign == f.name) {
-                    prefs.newDesign = null
-                    if (prefs.newBackground == Background.CUSTOM) prefs.newBackground = Background.GRID
-                }
-            }
-        },
-    )
-
-    /**
-     * Hace de `design` el diseño propio de la nota (lo copia a su carpeta si es otro), lo decodifica
-     * para la pantalla y después llama a `then`.
-     */
-    private fun useDesign(design: File, then: () -> Unit) {
+    fun renameShown(title: String, relink: Boolean = true) {
         val n = note ?: return
-        val target = store.designFile(n.id)
-        store.io.execute {
-            val result = runCatching {
-                if (design != target && !Designs.same(design, target)) Designs.copyTo(design, target)
-                Elements.decode(target, DESIGN_SIDE, hardware = false) ?: error("no se pudo leer la imagen")
-            }
-            runOnUiThread {
-                if (note !== n) return@runOnUiThread
-                result.onSuccess { bitmap ->
-                    canvas.design = bitmap
-                    pageThumbs.clear()
-                    then()
-                    changed(redraw = false)
-                    updatePageStrip(snapshot = true)
-                }.onFailure { toast("No se pudo usar el diseño: ${it.message}") }
-            }
+        val old = n.title
+        if (relink && old != title && store.map.isNode(n.id)) {
+            val oldKey = Keywords.key(old)
+            val twin = titles.any { (id, t) -> id != n.id && store.map.isNode(id) && Keywords.key(t) == oldKey }
+            if (!twin) store.map.retitle(old, title)
         }
-    }
-
-    /**
-     * Cambia el tamaño de hoja. Al pasar de infinita a hojas, la primera hoja empieza un poco antes
-     * de lo escrito; entre tamaños de hoja se queda donde estaba.
-     */
-    private fun setFormat(size: PageSize, landscape: Boolean) {
-        val n = note ?: return
-        canvas.clearSelection()
-        val old = n.pages
-        n.pages = when {
-            size == PageSize.INFINITE -> PageLayout(left = old.left, top = old.top)
-            old.paged -> old.copy(size = size, landscape = landscape)
-            else -> Render.bounds(n.strokes, n.images, n.texts, n.widgets).let { b ->
-                PageLayout.around(size, landscape, b?.left ?: Float.NaN, b?.top ?: Float.NaN)
-            }
-        }
-        canvas.pages = n.pages
-        canvas.fitToContent()
-        pageThumbs.clear()
-        updatePageStrip(snapshot = true)
-        if (size != PageSize.CUSTOM) {
-            prefs.newPageSize = size
-            prefs.newLandscape = landscape
-        }
+        n.title = title
+        titles[n.id] = title
+        refreshTabs()
+        updateNodeBar()
         changed(redraw = false)
     }
 
-    private fun toggleDark() {
-        handler.removeCallbacks(autosave)
-        canvas.finishPending()
-        save(withThumbnail = false)
-        prefs.dark = !isDark
-        recreate()
-    }
+    // --- Nodos del mapa ---
 
-    private fun rename() {
-        val n = note ?: return
-        askText(getString(R.string.rename), n.title) {
-            n.title = it
-            titles[n.id] = it
+    /** Muestra un nodo en lugar del nodo que se está viendo (sin dejar una pestaña por cada uno). */
+    fun showNode(id: String) {
+        val cur = note?.id
+        if (id == cur) return
+        if (Tabs.showing(id) >= 0) {
+            toast(getString(R.string.already_open))
+            return
+        }
+        openTab(id)
+        if (cur != null && cur != id && store.map.isNode(cur)) {
+            Tabs.remove(prefs, slot, cur)
             refreshTabs()
-            changed(redraw = false)
         }
-    }
-
-    /** Pega una imagen de la galería en el centro de la pantalla y la deja elegida para moverla. */
-    private fun addImage(uri: Uri) {
-        val n = note ?: return
-        val visible = canvas.visibleWorld(RectF())
-        val center = canvas.visibleCenter()
-        val pages = canvas.pages
-        val density = resources.displayMetrics.density
-        val dir = store.mediaDir(n.id)
-        Thread({
-            val result = runCatching {
-                val loaded = ImageImport.load(contentResolver, uri)
-                // A tamaño real en la pantalla, sin pasar de un 60 % de lo que se ve (ni de la hoja).
-                var w = loaded.width / density
-                var h = loaded.height / density
-                var maxW = visible.width() * 0.6f
-                if (pages.paged) maxW = min(maxW, pages.width - 2 * PageLayout.MARGIN)
-                val f = min(1f, min(maxW / w, visible.height() * 0.6f / h))
-                w *= f
-                h *= f
-                NoteImage(center.x - w / 2, center.y - h / 2, w, h, 0f, NoteStore.keep(dir, loaded.bytes))
-            }
-            runOnUiThread {
-                if (note?.id != n.id) return@runOnUiThread
-                result.onSuccess { image ->
-                    canvas.clearSelection()
-                    mode = Mode.LASSO
-                    applyTool()
-                    canvas.insert(listOf(image), emptyList())
-                }.onFailure { toast("No se pudo abrir la imagen: ${it.message}", long = true) }
-            }
-        }, "tinta-imagen").start()
-    }
-
-    /** Exportar la nota que se ve (en el formato elegido). La nota entera se guarda antes. */
-    private fun export(format: Exporter.Format, saveAs: Boolean) {
-        val n = note ?: return
-        canvas.finishPending()
-        if (format == Exporter.Format.PDF && n.pages.paged) {
-            val box = Render.bounds(n.strokes, n.images, n.texts, n.widgets)
-            val used = n.pages.used(if (box == null) Float.NaN else n.pages.endOf(box.right, box.bottom))
-            if (used > 1) {
-                Popups.pickPages(
-                    this,
-                    used,
-                    canvas.currentPage(),
-                    PageThumbs.Snapshot(n.strokes.toList(), n.images.toList(), n.texts.toList(), n.widgets.toList(), n.background, n.pages, n.paperColor, store.designFile(n.id)),
-                ) { which ->
-                    if (which.isEmpty()) toast("Marcá al menos una hoja") else exportNow(format, which, saveAs)
-                }
-                return
-            }
-        }
-        exportNow(format, null, saveAs)
-    }
-
-    /** `pages`: hojas del PDF, o null para la nota entera. `saveAs`: el usuario elige dónde, en vez de compartir. */
-    private fun exportNow(format: Exporter.Format, pages: List<Int>?, saveAs: Boolean) {
-        val n = note ?: return
-        canvas.finishPending()
-        if (format == Exporter.Format.NOTE) {
-            handler.removeCallbacks(autosave)
-            save(withThumbnail = true)
-        }
-        if (format != Exporter.Format.TEXT) hint(getString(R.string.exporting))
-        Exporter.start(this, store, Exporter.snapshot(n), format, pages, saveAs = saveAs, saver = exportSaver) { open -> launching(open) }
     }
 
     companion object {
         const val EXTRA_ID = "id"
         const val EXTRA_SLOT = "slot"
 
-        private const val CAPTURE_PX_PER_DP = 3f
-        private const val CAPTURE_MAX_SIDE = 4096f
-        private const val CAPTURE_MAX_PIXELS = 12_000_000f
+        internal const val CAPTURE_PX_PER_DP = 3f
+        internal const val CAPTURE_MAX_SIDE = 4096f
+        internal const val CAPTURE_MAX_PIXELS = 12_000_000f
 
         /** Al abrir desde la búsqueda de la lista: lo buscado, para mostrarlo en la nota. */
         const val EXTRA_SEARCH = "buscar"
-        private const val AUTOSAVE_MS = 1500L
+        internal const val AUTOSAVE_MS = 1500L
 
         /** Un cuadro más lento que esto se anota en diag.txt (ver `slowFrames`). */
         private const val SLOW_FRAME_MS = 100L
@@ -2434,17 +1183,17 @@ class EditorActivity :
         private val frameHandler by lazy { Handler(HandlerThread("tinta-cuadros").apply { start() }.looper) }
 
         /** Las miniaturas se rehacen este tiempo después del último cambio. */
-        private const val THUMBS_DELAY_MS = 1200L
+        internal const val THUMBS_DELAY_MS = 1200L
 
         /** Lado mayor del diseño propio en pantalla: una A4 se ve nítida hasta un zoom de 2 o 3. */
-        private const val DESIGN_SIDE = 2048
+        internal const val DESIGN_SIDE = 2048
 
         /** Cuánto esperar para ver si la otra mitad sigue a la vista después de dejar de verse esta. */
         private const val CLOSED_CHECK_MS = 800L
-        private const val MAX_SAVED_COLORS = 24
+        internal const val MAX_SAVED_COLORS = 24
 
         @SuppressLint("InlinedApi")
-        private val STYLUS_KEYS = setOf(
+        internal val STYLUS_KEYS = setOf(
             KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY,
             KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY,
             KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY,
@@ -2475,13 +1224,13 @@ class EditorActivity :
         }
 
         /** Una nota nueva con la hoja y el fondo que se usaron la última vez. */
-        fun createNote(store: NoteStore, prefs: Prefs, folder: String?): Note {
-            val title = SimpleDateFormat("'Nota del' d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-AR")).format(Date())
+        fun createNote(store: NoteStore, prefs: Prefs, folder: String?, title: String? = null, pages: PageLayout? = null): Note {
+            val name = title ?: SimpleDateFormat("'Nota del' d 'de' MMMM, HH:mm", Locale.forLanguageTag("es-AR")).format(Date())
             // Con diseño propio, la nota nueva se lleva una copia; si ya no está en «Mis diseños», cuadrícula.
             var background = prefs.newBackground
             val design = if (background == Background.CUSTOM) prefs.newDesign?.let { File(prefs.designsDir, it) }?.takeIf { it.isFile } else null
             if (background == Background.CUSTOM && design == null) background = Background.GRID
-            val note = store.create(title, background, PageLayout(prefs.newPageSize, prefs.newLandscape), folder, prefs.newPaperColor)
+            val note = store.create(name, background, pages ?: prefs.newPages, folder, prefs.newPaperColor)
             // En el hilo de disco, antes de que el editor cargue la nota (va por el mismo hilo).
             if (design != null) store.io.execute { runCatching { Designs.copyTo(design, store.designFile(note.id)) } }
             return note

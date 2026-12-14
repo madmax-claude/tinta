@@ -1,20 +1,31 @@
 package com.octavio.tinta.model
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 
 /** Tamaño de hoja, en mm en vertical. `id` es el valor que se guarda en el archivo; no cambiarlo. */
 enum class PageSize(val id: Int, val label: String, val widthMm: Float, val heightMm: Float) {
     INFINITE(0, "Infinita", 0f, 0f),
     A4(1, "A4", 210f, 297f),
     A5(2, "A5", 148f, 210f),
+
+    /**
+     * La de los primeros nodos del mapa. Ya no se usa para hojas nuevas (las versiones sin ella la
+     * abren como infinita): la A6 nueva es [SmallSheet.A6], con medida propia. Se sigue leyendo.
+     */
+    A6(8, "A6", 105f, 148f),
     A3(3, "A3", 297f, 420f),
     B5(4, "B5", 176f, 250f),
     LETTER(5, "Carta", 215.9f, 279.4f),
     LEGAL(6, "Oficio", 215.9f, 355.6f),
 
-    /** Del tamaño de las páginas de un PDF importado (ver [PageLayout.customWidth]). */
-    CUSTOM(7, "Del PDF", 0f, 0f);
+    /**
+     * Con medida propia ([PageLayout.customWidth]): la que elige el usuario, la de un PDF importado y
+     * las hojas chicas ([SmallSheet]).
+     */
+    CUSTOM(7, "A medida", 0f, 0f);
 
     companion object {
         fun fromId(id: Int): PageSize = entries.firstOrNull { it.id == id } ?: INFINITE
@@ -53,8 +64,15 @@ data class PageLayout(
     val paged get() = size != PageSize.INFINITE
     private val baseWidth get() = if (size == PageSize.CUSTOM) customWidth else size.widthMm
     private val baseHeight get() = if (size == PageSize.CUSTOM) customHeight else size.heightMm
-    val width get() = mm(if (landscape) baseHeight else baseWidth)
-    val height get() = mm(if (landscape) baseWidth else baseHeight)
+    val width get() = mm(widthMm)
+    val height get() = mm(heightMm)
+
+    /** Medidas en mm como se ve, con la orientación. */
+    val widthMm get() = if (landscape) baseHeight else baseWidth
+    val heightMm get() = if (landscape) baseWidth else baseHeight
+
+    /** Una hoja chica (A6 o menos): se abre entera a la vista. */
+    val small get() = paged && max(baseWidth, baseHeight) in 1f..SMALL_MM
     val right get() = left + width
 
     /** De una hoja a la siguiente, sobre el eje en que se apilan. */
@@ -83,11 +101,10 @@ data class PageLayout(
 
     /**
      * Cuántas hojas mostrar con lo escrito hasta `contentEnd` (NaN si no hay nada): hasta la
-     * última usada, más una en blanco para seguir escribiendo, y al menos las agregadas a mano.
-     * `contentEnd` es el borde lejano sobre el eje de las hojas.
+     * última usada y al menos las agregadas a mano. No se agrega una en blanco sola: se agrega
+     * tirando más allá de la última (o desde Hojas). `contentEnd` es el borde lejano sobre el eje.
      */
-    fun count(contentEnd: Float): Int =
-        max(minPages, if (contentEnd.isNaN()) 1 else max(1, pageAt(contentEnd) + 2))
+    fun count(contentEnd: Float): Int = used(contentEnd)
 
     /** Hojas para exportar: hasta la última escrita (al menos una) y las agregadas a mano. */
     fun used(contentEnd: Float): Int =
@@ -177,6 +194,27 @@ data class PageLayout(
         /** Largo máximo del nombre de una hoja. */
         const val NAME_MAX = 48
 
+        /** Hasta este lado mayor, en mm, una hoja es chica ([small]). */
+        const val SMALL_MM = 150f
+
+        /** Límites de una hoja a medida, en mm. */
+        const val CUSTOM_MIN = 20f
+        const val CUSTOM_MAX = 600f
+
+        /**
+         * Una hoja a medida de `widthMm` × `heightMm` tal como se ve: se guarda parada y, si es más
+         * ancha que alta, apaisada (así Vertical/Horizontal la dan vuelta).
+         */
+        fun custom(widthMm: Float, heightMm: Float): PageLayout {
+            val w = widthMm.coerceIn(CUSTOM_MIN, CUSTOM_MAX)
+            val h = heightMm.coerceIn(CUSTOM_MIN, CUSTOM_MAX)
+            return PageLayout(PageSize.CUSTOM, landscape = w > h, customWidth = min(w, h), customHeight = max(w, h))
+        }
+
+        /** Una medida escrita por el usuario ("7,5" o "7.5"), en mm; null si no es un número válido. */
+        fun parseMm(text: String): Float? =
+            text.trim().replace(',', '.').toFloatOrNull()?.takeIf { it.isFinite() && it in CUSTOM_MIN..CUSTOM_MAX }
+
         private fun trimmedNames(list: List<String>): List<String> {
             val end = list.indexOfLast { it.isNotBlank() }
             return if (end < 0) emptyList() else list.take(end + 1)
@@ -191,7 +229,36 @@ data class PageLayout(
          * Hojas para una nota que ya tiene algo escrito dentro de (l, t, r, b): la primera empieza un
          * margen antes. Sin nada escrito, en el origen.
          */
-        fun around(size: PageSize, landscape: Boolean, l: Float, t: Float): PageLayout =
-            if (l.isNaN() || t.isNaN()) PageLayout(size, landscape) else PageLayout(size, landscape, l - MARGIN, t - MARGIN)
+        fun around(format: PageLayout, l: Float, t: Float): PageLayout {
+            val base = PageLayout(format.size, format.landscape, customWidth = format.customWidth, customHeight = format.customHeight)
+            return if (l.isNaN() || t.isNaN()) base else base.copy(left = l - MARGIN, top = t - MARGIN)
+        }
+    }
+
+    /** Lo mismo, con el tamaño y la orientación de `format` (lo demás se queda). */
+    fun withFormat(format: PageLayout): PageLayout =
+        copy(size = format.size, landscape = format.landscape, customWidth = format.customWidth, customHeight = format.customHeight)
+}
+
+/**
+ * Las hojas chicas que se ofrecen. Se guardan como [PageSize.CUSTOM] con su medida: cualquier
+ * versión del formato desde la 4 las abre del tamaño justo (un id nuevo en [PageSize] las abriría
+ * como infinitas en una versión vieja).
+ */
+enum class SmallSheet(val label: String, val widthMm: Float, val heightMm: Float) {
+    A6("A6", 105f, 148f),
+    A7("A7", 74f, 105f),
+    A8("A8", 52f, 74f),
+    ;
+
+    fun layout(landscape: Boolean) = PageLayout(PageSize.CUSTOM, landscape, customWidth = widthMm, customHeight = heightMm)
+
+    companion object {
+        /** Cuál es `p`, si es una de estas (también la A6 de los primeros nodos). */
+        fun of(p: PageLayout): SmallSheet? = when (p.size) {
+            PageSize.A6 -> A6
+            PageSize.CUSTOM -> entries.firstOrNull { abs(it.widthMm - p.customWidth) < 0.5f && abs(it.heightMm - p.customHeight) < 0.5f }
+            else -> null
+        }
     }
 }

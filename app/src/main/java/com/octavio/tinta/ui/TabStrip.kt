@@ -21,7 +21,8 @@ import kotlin.math.abs
 /**
  * Las notas abiertas en esta mitad de la pantalla, como pestañas: tocar una la muestra, tocar la
  * que se está mostrando la renombra, la cruz la cierra. Mantenerla apretada y arrastrar la cambia
- * de lugar; soltarla sin moverla abre el menú.
+ * de lugar; soltarla sin moverla abre el menú. Arrastrada fuera de la barra (hacia la nota), se
+ * puede soltar al lado ([Callbacks.onTabDragOut]).
  */
 class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : HorizontalScrollView(context, attrs) {
 
@@ -33,6 +34,12 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
         /** Las pestañas, de izquierda a derecha, después de arrastrar una. */
         fun onTabsReordered(ids: List<String>)
+
+        /** Una pestaña arrastrada fuera de la barra, con el dedo en (rawX, rawY) de la pantalla. */
+        fun onTabDragOut(id: String, title: String, rawX: Float, rawY: Float) {}
+
+        /** Terminó ese arrastre: `drop` si se soltó afuera (no si volvió a la barra o se cortó). */
+        fun onTabDragOutEnd(id: String, rawX: Float, rawY: Float, drop: Boolean) {}
     }
 
     var callbacks: Callbacks? = null
@@ -61,6 +68,25 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     var barColor: Int? = null
     var activeColor: Int? = null
 
+    /**
+     * Si la nota de esta mitad es la que se usa. Con dos notas a la vista, la pestaña elegida de la
+     * otra se ve apagada: así se sabe sobre cuál actúan los botones de arriba.
+     */
+    var focused = true
+        set(v) {
+            if (field == v) return
+            field = v
+            applyFocus()
+        }
+
+    private var activeTab: LinearLayout? = null
+
+    private fun applyFocus() {
+        val tab = activeTab ?: return
+        tab.background?.alpha = if (focused) 255 else 70
+        tab.alpha = if (focused) 1f else 0.75f
+    }
+
     /** `tabs`: (id, título) en orden. */
     @SuppressLint("ClickableViewAccessibility")
     fun setTabs(tabs: List<Pair<String, String>>, active: String?) {
@@ -68,12 +94,13 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         lastTabs = tabs
         lastActive = active
         row.removeAllViews()
+        activeTab = null
         var activeView: View? = null
         for ((id, title) in tabs) {
             val tab = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = context.getDrawable(R.drawable.bg_tab)
+                background = context.getDrawable(R.drawable.bg_tab)?.mutate()
                 isSelected = id == active
                 if (id == active) activeColor?.let { backgroundTintList = android.content.res.ColorStateList.valueOf(it) }
                 val p = context.dp(10f).toInt()
@@ -111,8 +138,12 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             row.addView(tab, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, context.dp(48f).toInt()).apply {
                 marginEnd = context.dp(4f).toInt()
             })
-            if (id == active) activeView = tab
+            if (id == active) {
+                activeView = tab
+                activeTab = tab
+            }
         }
+        applyFocus()
         row.addView(ImageButton(context).apply {
             setImageResource(R.drawable.ic_add)
             background = context.getDrawable(R.drawable.bg_tool)
@@ -134,6 +165,11 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private var dragMoved = false
     private var dragStartRaw = 0f
     private var lastRaw = 0f
+    private var dragStartRawY = 0f
+    private var lastRawY = 0f
+
+    /** La pestaña se sacó de la barra: ya no se reordena, se lleva al lado. */
+    private var detached = false
     private var grabOffset = 0f
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
 
@@ -141,7 +177,7 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private val edgeScroll = object : Runnable {
         override fun run() {
             val tab = dragTab ?: return
-            if (!dragMoved) {
+            if (!dragMoved || detached) {
                 postDelayed(this, 16)
                 return
             }
@@ -167,23 +203,69 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             MotionEvent.ACTION_DOWN -> {
                 lastRaw = e.rawX
                 dragStartRaw = e.rawX
+                lastRawY = e.rawY
+                dragStartRawY = e.rawY
                 return false
             }
             MotionEvent.ACTION_MOVE -> {
                 lastRaw = e.rawX
+                lastRawY = e.rawY
                 if (dragTab !== tab) return false
                 tab.parent?.requestDisallowInterceptTouchEvent(true)
-                if (!dragMoved && abs(e.rawX - dragStartRaw) > slop) dragMoved = true
-                placeDrag(e.rawX)
+                if (!dragMoved && (abs(e.rawX - dragStartRaw) > slop || abs(e.rawY - dragStartRawY) > slop)) dragMoved = true
+                val out = outside(e.rawY)
+                if (out != detached) setDetached(tab, id, out)
+                if (detached) callbacks?.onTabDragOut(id, titleOf(id), e.rawX, e.rawY) else placeDrag(e.rawX)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (dragTab !== tab || dragId != id) return false
-                finishDrag(e.actionMasked == MotionEvent.ACTION_UP)
+                if (detached) finishDetached(e.rawX, e.rawY, drop = e.actionMasked == MotionEvent.ACTION_UP)
+                else finishDrag(e.actionMasked == MotionEvent.ACTION_UP)
                 return true
             }
         }
         return false
+    }
+
+    private fun titleOf(id: String) = lastTabs.firstOrNull { it.first == id }?.second.orEmpty()
+
+    /** Si el dedo se fue de la barra, arriba o abajo. */
+    private fun outside(rawY: Float): Boolean {
+        val mine = IntArray(2)
+        getLocationOnScreen(mine)
+        val margin = context.dp(DETACH_DP)
+        return rawY > mine[1] + height + margin || rawY < mine[1] - margin
+    }
+
+    /** Sale de la barra (o vuelve): afuera la pestaña queda apagada en su lugar y el dedo lleva la nota. */
+    private fun setDetached(tab: View, id: String, out: Boolean) {
+        detached = out
+        if (out) {
+            resetShift()
+            dragTo = dragFrom
+            tab.alpha = 0.35f
+        } else {
+            tab.alpha = 1f
+            tab.translationZ = context.dp(8f)
+            callbacks?.onTabDragOutEnd(id, lastRaw, lastRawY, drop = false)
+            placeDrag(lastRaw)
+        }
+    }
+
+    private fun finishDetached(rawX: Float, rawY: Float, drop: Boolean) {
+        val tab = dragTab ?: return
+        val id = dragId ?: return
+        removeCallbacks(edgeScroll)
+        dragTab = null
+        dragId = null
+        dragMoved = false
+        detached = false
+        dragFrom = -1
+        dragTo = -1
+        tab.alpha = 1f
+        resetShift()
+        callbacks?.onTabDragOutEnd(id, rawX, rawY, drop)
     }
 
     private fun beginDrag(tab: View, id: String, rawX: Float) {
@@ -193,8 +275,10 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
         dragFrom = row.indexOfChild(tab)
         dragTo = dragFrom
         dragMoved = false
+        detached = false
         dragStartRaw = rawX
         lastRaw = rawX
+        dragStartRawY = lastRawY
         val mine = IntArray(2)
         getLocationOnScreen(mine)
         grabOffset = rawX - (mine[0] - scrollX + tab.left)
@@ -270,17 +354,27 @@ class TabStrip @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
 
     private fun cancelDrag() {
         if (dragTab == null) return
+        val id = dragId
+        val wasOut = detached
+        dragTab?.alpha = 1f
         removeCallbacks(edgeScroll)
         dragTab = null
         dragId = null
         dragMoved = false
+        detached = false
         dragFrom = -1
         dragTo = -1
+        if (wasOut && id != null) callbacks?.onTabDragOutEnd(id, lastRaw, lastRawY, drop = false)
     }
 
     override fun onDetachedFromWindow() {
         cancelDrag()
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** Cuánto hay que alejarse de la barra para sacar la pestaña, en dp. */
+        const val DETACH_DP = 28f
     }
 
     private fun resetShift() {

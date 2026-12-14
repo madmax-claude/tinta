@@ -36,6 +36,20 @@ object TopBarFit {
         R.id.export,
     )
 
+    /**
+     * Qué muestra esta barra. Con dos notas a la vista, las dos barras se juntan en una franja: la
+     * flecha va en la de un lado y los botones en la del otro; las pestañas, sobre cada nota.
+     */
+    fun setRole(bar: LinearLayout, back: Boolean, buttons: Boolean) {
+        val role = back to buttons
+        if (bar.getTag(R.id.topbar) == role) return
+        bar.setTag(R.id.topbar, role)
+        bar.findViewById<View>(R.id.back).visibility = if (back) View.VISIBLE else View.GONE
+        apply(bar, bar.findViewById(R.id.top_overflow))
+    }
+
+    private fun buttonsShown(bar: LinearLayout) = (bar.getTag(R.id.topbar) as? Pair<*, *>)?.second != false
+
     fun install(bar: LinearLayout) {
         val overflow = bar.findViewById<View>(R.id.top_overflow)
         overflow.tip(overflow.contentDescription)
@@ -52,10 +66,16 @@ object TopBarFit {
         val back = bar.findViewById<View>(R.id.back)
         val tabs = bar.findViewById<View>(R.id.tabs)
         val optional = hideFirst.map { bar.findViewById<View>(it) }
+        // La mitad que no lleva los botones: sólo las pestañas (y la flecha, si le toca).
+        if (!buttonsShown(bar)) {
+            for (v in optional) if (v.visibility != View.GONE) v.visibility = View.GONE
+            if (overflow.visibility != View.GONE) overflow.visibility = View.GONE
+            return
+        }
         val sample = optional.firstOrNull() ?: return
         val tabsMargin = (tabs.layoutParams as? LinearLayout.LayoutParams)?.marginStart ?: 0
         val minTabs = bar.context.dp(160f).toInt() + tabsMargin
-        val hideCount = topBarOverflowCount(inner, slotOf(back), slotOf(sample), minTabs, optional.size)
+        val hideCount = topBarOverflowCount(inner, if (back.isGone) 0 else slotOf(back), slotOf(sample), minTabs, optional.size)
         val hidden = optional.take(hideCount).toSet()
         for (v in optional) {
             val want = if (v in hidden) View.GONE else View.VISIBLE

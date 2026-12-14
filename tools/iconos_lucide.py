@@ -42,6 +42,8 @@ MAP = {
     "ic_laser": "laser",
     "ic_lasso": "lasso",
     "ic_light": "sun",
+    "ic_link": "link",
+    "ic_map": "share-2",
     "ic_marker": "brush",
     "ic_mic": "mic",
     "ic_more": "ellipsis-vertical",

@@ -3,9 +3,14 @@ package com.octavio.tinta.ui
 import android.content.Context
 import android.content.res.Resources
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.TypefaceSpan
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.core.view.iterator
 import com.octavio.tinta.R
 import java.util.concurrent.ConcurrentHashMap
 
@@ -70,6 +75,18 @@ object Fonts {
 
     fun apply(view: View, id: String?) {
         walk(view, typeface(id), fromId(id))
+    }
+
+    /**
+     * Pone la letra `id` en los textos de un menú: un PopupMenu no toma la de la interfaz (los
+     * nombres de los nodos en los menús del mapa tienen que verse con la misma letra).
+     */
+    fun apply(menu: Menu, id: String?) {
+        val face = typeface(id)
+        for (item in menu.iterator()) {
+            val title = item.title ?: continue
+            item.title = SpannableString(title).apply { setSpan(TypefaceSpan(face), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        }
     }
 
     /** Pone la letra `id` en negrita (los títulos de las tarjetas). */
