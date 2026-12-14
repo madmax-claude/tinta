@@ -43,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.window.layout.WindowMetricsCalculator
 import com.octavio.tinta.canvas.Elements
 import com.octavio.tinta.canvas.NoteCanvasView
+import com.octavio.tinta.canvas.Tiles
 import com.octavio.tinta.canvas.NoteCanvasView.Mode
 import com.octavio.tinta.export.ExportSaver
 import com.octavio.tinta.export.Exporter
@@ -430,7 +431,8 @@ class EditorActivity :
                 "espera ${ms(FrameMetrics.UNKNOWN_DELAY_DURATION)}, entrada ${ms(FrameMetrics.INPUT_HANDLING_DURATION)}, " +
                 "animación ${ms(FrameMetrics.ANIMATION_DURATION)}, medir ${ms(FrameMetrics.LAYOUT_MEASURE_DURATION)}, " +
                 "dibujar ${ms(FrameMetrics.DRAW_DURATION)}, sincronizar ${ms(FrameMetrics.SYNC_DURATION)}, " +
-                "mandar ${ms(FrameMetrics.COMMAND_ISSUE_DURATION)}, intercambiar ${ms(FrameMetrics.SWAP_BUFFERS_DURATION)}, gpu $gpu",
+                "mandar ${ms(FrameMetrics.COMMAND_ISSUE_DURATION)}, intercambiar ${ms(FrameMetrics.SWAP_BUFFERS_DURATION)}, gpu $gpu, " +
+                "baldosas ${Tiles.live()}",
         )
     }
 
