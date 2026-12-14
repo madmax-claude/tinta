@@ -255,4 +255,43 @@ class EditorSaveTest {
             io.shutdownNow()
         }
     }
+
+    @Test
+    fun notaEscritaSinMiniaturaBajaSoloLaNota() {
+        val saves = EditorSave()
+        saves.noteEdited()
+        val attempt = saves.begin(wantThumbnail = true, thumbnailMissing = false)!!
+        saves.wrote(attempt)
+        assertFalse("la nota ya está en el disco", saves.rememberDirty)
+        assertTrue("la miniatura sigue pendiente", saves.thumbnailStale)
+        // Mientras se dibuja la miniatura no se encola otra escritura igual.
+        assertNull(saves.begin(wantThumbnail = true, thumbnailMissing = false))
+        assertFalse(saves.succeed(attempt))
+        assertFalse(saves.thumbnailStale)
+    }
+
+    @Test
+    fun notaEscritaNoBajaUnCambioPosterior() {
+        val saves = EditorSave()
+        saves.noteEdited()
+        val attempt = saves.begin(wantThumbnail = true, thumbnailMissing = false)!!
+        saves.noteEdited() // un trazo mientras se escribía
+        saves.wrote(attempt)
+        assertTrue(saves.dirty)
+        assertTrue(saves.succeed(attempt))
+        assertTrue(saves.dirty)
+    }
+
+    @Test
+    fun miniaturaQueFallaDespuesSeReintenta() {
+        val saves = EditorSave()
+        saves.noteEdited()
+        val attempt = saves.begin(wantThumbnail = true, thumbnailMissing = false)!!
+        saves.wrote(attempt)
+        assertTrue("pide reintentar la miniatura", saves.failed(attempt))
+        assertFalse(saves.dirty)
+        assertTrue(saves.thumbnailStale)
+        val retry = saves.begin(wantThumbnail = true, thumbnailMissing = false)!!
+        assertTrue(retry.withThumbnail)
+    }
 }

@@ -1929,7 +1929,14 @@ class NoteCanvasView @JvmOverloads constructor(context: Context, attrs: Attribut
 
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
+            tiles.shown = false
             overview.shutdown()
+        }
+
+        /** Con la ventana a la vista (o al dejar de verse) cambia cuántas baldosas le tocan. */
+        override fun onVisibilityAggregated(isVisible: Boolean) {
+            super.onVisibilityAggregated(isVisible)
+            tiles.shown = isVisible
         }
 
         private fun updatePageCount() {

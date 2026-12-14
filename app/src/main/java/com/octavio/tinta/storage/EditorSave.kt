@@ -97,6 +97,18 @@ class EditorSave {
     }
 
     /**
+     * La nota de [attempt] ya está en el disco y falta sólo la miniatura: baja lo de la nota (si no
+     * entró un cambio después) y deja la miniatura pendiente hasta [succeed] o [failed]. Así al
+     * pausar o al cambiar de pestaña no se espera a que se dibuje la miniatura.
+     */
+    fun wrote(attempt: Attempt) {
+        if (attempt.generation == generation) {
+            dirty = false
+            viewportChanged = false
+        }
+    }
+
+    /**
      * La escritura falló. Los cambios siguen pendientes. True si hay que reintentar ya: no
      * hay otra escritura de esta generación en curso, y este fallo es el primero de la tanda
      * (el siguiente no encola solo, para no repetir el toast si el disco sigue fallando; la

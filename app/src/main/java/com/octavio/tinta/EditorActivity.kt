@@ -733,6 +733,8 @@ class EditorActivity :
         val attempt: EditorSave.Attempt,
         val noteId: String,
         val future: Future<*>,
+        /** Termina cuando la nota (sin la miniatura) ya está en el disco. */
+        val written: Future<*>,
     ) {
         private var settled = false
         fun claim(): Boolean = if (settled) false else {

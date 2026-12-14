@@ -33,8 +33,11 @@ class Tiles(private val density: Float) {
         register(this)
     }
 
-    /** Cuándo dibujó este lienzo por última vez: los que dibujan a la vez se reparten [TOTAL_TILES]. */
-    private var lastDraw = 0L
+    /**
+     * Si la ventana del lienzo se ve. Los que se ven se reparten [TOTAL_TILES], aunque estén quietos:
+     * la nota quieta de al lado también tiene sus baldosas en la GPU.
+     */
+    var shown = false
 
     /** Se reusa cada cuadro: vuelta, filas de más y extras que entran en el tope ([fitRing]). */
     private val ring = IntArray(6)
@@ -225,14 +228,13 @@ class Tiles(private val density: Float) {
         // Unas baldosas más en el sentido de las hojas, para que la de al lado ya esté pintada.
         // Cada baldosa es 1 MB en la GPU, y todas las ventanas de la app comparten la misma: con dos
         // notas a la vista, cada una guarda menos alrededor (nunca menos que lo que se ve).
-        lastDraw = SystemClock.uptimeMillis()
         fitRing(
             ix1 - ix0 + 1, iy1 - iy0 + 1,
             ceil(padLeft / span).toInt().coerceAtMost(MAX_EXTRA),
             ceil(padTop / span).toInt().coerceAtMost(MAX_EXTRA),
             ceil(padRight / span).toInt().coerceAtMost(MAX_EXTRA),
             ceil(padBottom / span).toInt().coerceAtMost(MAX_EXTRA),
-            TOTAL_TILES / drawingNow(lastDraw), ring,
+            TOTAL_TILES / sharing(this), ring,
         )
         val around = ring[0]
         val aheadRows = ring[1]
@@ -452,9 +454,6 @@ class Tiles(private val density: Float) {
          */
         const val TOTAL_TILES = 192
 
-        /** Un lienzo que dibujó hace menos que esto cuenta como visible. */
-        private const val SHARE_MS = 1500L
-
         private val all = ArrayList<java.lang.ref.WeakReference<Tiles>>()
 
         private fun register(t: Tiles) {
@@ -462,23 +461,22 @@ class Tiles(private val density: Float) {
             all.add(java.lang.ref.WeakReference(t))
         }
 
-        /** Lienzos que dibujaron hace poco (al menos 1). Sin crear objetos: corre en cada cuadro. */
-        private fun drawingNow(now: Long): Int {
-            var n = 0
+        /** Lienzos que se ven, contando al que dibuja. Sin crear objetos: corre en cada cuadro. */
+        private fun sharing(drawing: Tiles): Int {
+            var n = if (drawing.shown) 0 else 1
             for (i in all.indices) {
                 val t = all[i].get() ?: continue
-                if (now - t.lastDraw < SHARE_MS) n++
+                if (t.shown) n++
             }
-            return n.coerceAtLeast(1)
+            return n
         }
 
         /** Baldosas que tienen ahora los lienzos visibles, para el registro de cuadros lentos. */
         fun live(): Int {
-            val now = SystemClock.uptimeMillis()
             var n = 0
             for (i in all.indices) {
                 val t = all[i].get() ?: continue
-                if (now - t.lastDraw < SHARE_MS) n += t.tiles.size
+                if (t.shown) n += t.tiles.size
             }
             return n
         }

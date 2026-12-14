@@ -94,9 +94,15 @@ class NoteStore private constructor(context: Context) {
      * El futuro termina cuando el archivo ya se escribió (sync y rename, y la miniatura si va):
      * normal si salió bien, con error si falló. `onError` se llama en el hilo de disco, antes de
      * que el futuro falle. La nota se escribe antes que la miniatura, así un corte en el medio
-     * deja los trazos ya en disco.
+     * deja los trazos ya en disco. `written`, si se pasa, termina apenas la nota está en el disco
+     * (antes de dibujar la miniatura), o falla si la escritura falló.
      */
-    fun save(note: Note, withThumbnail: Boolean, onError: (Throwable) -> Unit = {}): CompletableFuture<Unit> {
+    fun save(
+        note: Note,
+        withThumbnail: Boolean,
+        onError: (Throwable) -> Unit = {},
+        written: CompletableFuture<Unit>? = null,
+    ): CompletableFuture<Unit> {
         val id = note.id
         val header = header(note)
         val strokes = note.strokes.toList()
@@ -104,12 +110,16 @@ class NoteStore private constructor(context: Context) {
         val texts = note.texts.toList()
         val widgets = note.widgets.toList()
         val preserved = note.preservedWidgets.map { it.copyOf() }
-        return EditorSave.enqueueWrite(io, onError) {
+        val done = EditorSave.enqueueWrite(io, onError) {
             write(id, header, strokes, images, texts, widgets, preserved)
+            written?.complete(Unit)
             if (withThumbnail) {
                 writeThumbnail(id, Render.thumbnail(strokes, images, texts, widgets, header.background, header.pages, 480, 360, header.paperColor, designFile(id)))
             }
         }
+        // Si falló antes de escribir la nota, `written` falla igual (si ya terminó, esto no la cambia).
+        if (written != null) done.whenComplete { _, error -> if (error != null) written.completeExceptionally(error) }
+        return done
     }
 
     fun header(note: Note) = NoteFormat.Header(
