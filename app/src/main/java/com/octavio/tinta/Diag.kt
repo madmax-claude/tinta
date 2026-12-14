@@ -9,7 +9,7 @@ import java.util.Locale
 /**
  * Registro corto en `files/diag.txt` de lo que manda el lápiz (botones, teclas) y de los cuadros
  * lentos del editor, para poder ver después de una prueba qué pasó en cada tablet. El de Android se
- * pierde enseguida entre mensajes del sistema. Queda sólo en la tablet y se recorta solo a unos 64 KB.
+ * pierde enseguida entre mensajes del sistema. Queda sólo en la tablet y se recorta solo a unos 512 KB.
  */
 object Diag {
     private var file: File? = null
@@ -60,5 +60,5 @@ object Diag {
 
     private var watching = false
     private const val SLOW_TASK_MS = 100L
-    private const val MAX_BYTES = 64 * 1024L
+    private const val MAX_BYTES = 512 * 1024L
 }
