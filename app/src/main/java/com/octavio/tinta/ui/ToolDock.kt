@@ -103,7 +103,7 @@ class ToolDock(context: Context) : FrameLayout(context) {
 
     /** Las herramientas en el orden en que se ven. */
     private val order = ArrayList(Tool.entries)
-    private val itemSlot = context.dp(54f) // alto de cada una más su margen
+    private val itemSlot = context.dp(ITEM_H_DP + 2f) // alto de cada una más su margen
 
     private val reorder = Reorder(
         items = { order.mapNotNull { buttons[it] } },
@@ -139,7 +139,7 @@ class ToolDock(context: Context) : FrameLayout(context) {
             b.contentDescription = description
             b.tip(description)
             b.alpha = 0.7f
-            header.addView(b, LinearLayout.LayoutParams(context.dp(48f).toInt(), context.dp(48f).toInt()))
+            header.addView(b, LinearLayout.LayoutParams(context.dp(DOCK_W_DP / 2f).toInt(), context.dp(HEADER_DP).toInt()))
         }
         panel.addView(header)
         panel.addView(scroller, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -153,7 +153,7 @@ class ToolDock(context: Context) : FrameLayout(context) {
                 setPadding(p, p, p, p)
                 contentDescription = t.hint
                 tip(t.hint)
-                addView(ImageView(context).apply { setImageResource(t.icon) }, LinearLayout.LayoutParams(context.dp(24f).toInt(), context.dp(24f).toInt()))
+                addView(ImageView(context).apply { setImageResource(t.icon) }, LinearLayout.LayoutParams(context.dp(22f).toInt(), context.dp(22f).toInt()))
                 addView(TextView(context).apply {
                     text = t.label
                     textSize = 10f
@@ -221,8 +221,8 @@ class ToolDock(context: Context) : FrameLayout(context) {
         arrange()
     }
 
-    /** 96 dp: el mismo ancho que los dos botones de 48 dp del encabezado. */
-    private fun toolParams() = LinearLayout.LayoutParams(context.dp(96f).toInt(), context.dp(52f).toInt()).apply {
+    /** El mismo ancho que los dos botones del encabezado. */
+    private fun toolParams() = LinearLayout.LayoutParams(context.dp(DOCK_W_DP).toInt(), context.dp(ITEM_H_DP).toInt()).apply {
         topMargin = context.dp(2f).toInt()
     }
 
@@ -387,7 +387,7 @@ class ToolDock(context: Context) : FrameLayout(context) {
 
     private fun toolWidth(): Int {
         val w = buttons.values.firstOrNull()?.layoutParams?.width ?: 0
-        return if (w > 0) w else context.dp(96f).toInt()
+        return if (w > 0) w else context.dp(DOCK_W_DP).toInt()
     }
 
     private fun placeY() {
@@ -474,5 +474,16 @@ class ToolDock(context: Context) : FrameLayout(context) {
     override fun onDetachedFromWindow() {
         (parent as? View)?.removeOnLayoutChangeListener(onParentLayout)
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** Ancho de la barra (y de cada herramienta). */
+        const val DOCK_W_DP = 82f
+
+        /** Alto de cada herramienta. */
+        const val ITEM_H_DP = 46f
+
+        /** Alto del encabezado (esconder y cambiar de costado). */
+        const val HEADER_DP = 41f
     }
 }

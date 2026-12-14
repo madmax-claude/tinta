@@ -42,6 +42,9 @@ class NoteStore private constructor(context: Context) {
     /** Hilo de disco. También sirve para cargar e importar sin trabar la pantalla. */
     val io: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "tinta-io") }
 
+    /** Qué notas son nodos del mapa, sus palabras clave y dónde está cada punto. */
+    val map = MapStore(File(dir, MapStore.FILE), io)
+
     fun newId(): String = UUID.randomUUID().toString()
 
     /** Una nota vacía, ya guardada y en la carpeta `folder`. El editor la puede abrir enseguida. */
@@ -59,10 +62,17 @@ class NoteStore private constructor(context: Context) {
     /** Foto de la nota para abrirla rápido. Se puede borrar: el `.tinta` la vuelve a armar. */
     fun vista(id: String) = File(dir, "$id.vista")
 
+    /** Todas las notas, también los nodos del mapa. */
     fun list(): List<NoteInfo> = readList(dir, library::folderOf)
+
+    /** Las notas de la lista de siempre: sin los nodos del mapa, que viven en su propia pantalla. */
+    fun notes(): List<NoteInfo> = list().filter { !map.isNode(it.id) }
 
     /** Imágenes, audios y videos de la nota: `notes/<id>.media/`. */
     fun mediaDir(id: String) = File(dir, "$id.media").apply { mkdirs() }
+
+    /** El diseño propio de la nota ([Background.CUSTOM]); puede no existir. */
+    fun designFile(id: String) = File(File(dir, "$id.media"), DESIGN)
 
     /**
      * Lee la nota sin armar las mallas (eso lo hace [MeshBuilder] en segundo plano). Las imágenes
@@ -97,7 +107,7 @@ class NoteStore private constructor(context: Context) {
         return EditorSave.enqueueWrite(io, onError) {
             write(id, header, strokes, images, texts, widgets, preserved)
             if (withThumbnail) {
-                writeThumbnail(id, Render.thumbnail(strokes, images, texts, widgets, header.background, header.pages, 480, 360, header.paperColor))
+                writeThumbnail(id, Render.thumbnail(strokes, images, texts, widgets, header.background, header.pages, 480, 360, header.paperColor, designFile(id)))
             }
         }
     }
@@ -138,10 +148,14 @@ class NoteStore private constructor(context: Context) {
         File(dir, "$id.media").deleteRecursively()
         File(dir, "$id.texto").delete() // lo leído de la letra, para buscar
         library.forget(id)
+        map.forget(id)
     }
 
     companion object {
         private const val TAG = "Tinta"
+
+        /** El diseño propio de la nota, en su carpeta de medios. Uno por nota. */
+        const val DESIGN = "diseno.png"
 
         /** Lee una nota (o un sticker) de `file`, con sus medios en `media`. */
         fun readNote(file: File, id: String, media: File): Note = BufferedInputStream(file.inputStream(), 1 shl 16).use { bin ->
@@ -203,6 +217,7 @@ class NoteStore private constructor(context: Context) {
             keep.filter { it.parentFile == dir }.mapTo(used) { it.name }
             note.images.mapTo(used) { it.file.name }
             used.add(Imports.ORIGINAL) // de donde salen las páginas de un PDF
+            used.add(DESIGN) // el fondo de las hojas con diseño propio
             note.widgets.flatMapTo(used) { w -> w.files.map { it.name } }
             return dir.listFiles().orEmpty().filter { it.name !in used && !it.name.endsWith(".tmp") }
         }

@@ -71,7 +71,9 @@ class NeuDrawable : Drawable() {
     private var base = color
     private var look = Look.RAISED
     private var alphaValue = 255
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    // Sin suavizado de bordes al pegar el dibujo: con él, cada pedazo cubre a medias el píxel del borde
+    // con el siguiente y queda un hilo por donde se ve lo de atrás.
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /** La forma visible, en coordenadas de la vista. */
     private val shape = RectF()
@@ -238,7 +240,12 @@ class NeuDrawable : Drawable() {
         }
         val reach = ceilPx(room.coerceAtLeast(depth + blur))
         // Lo que se dibuja: la forma más su sombra alrededor (`reach`).
-        dst.set(shape.left - reach, shape.top - reach, shape.right + reach, shape.bottom + reach)
+        // En píxeles enteros: con densidades como 2,125 los bordes entre los nueve pedazos caerían a mitad
+        // de píxel y se verían líneas finas.
+        dst.set(
+            (shape.left - reach).roundToInt().toFloat(), (shape.top - reach).roundToInt().toFloat(),
+            (shape.right + reach).roundToInt().toFloat(), (shape.bottom + reach).roundToInt().toFloat(),
+        )
         val k = sliceSize(r, reach)
         val clip = flush != 0
         if (clip) {

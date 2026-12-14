@@ -15,6 +15,12 @@ object Tabs {
     /** Las pantallas de cada ventana que están vivas, para avisarles cuando cambian sus pestañas. */
     val windows = arrayOfNulls<EditorActivity>(2)
 
+    /**
+     * Con dos notas a la vista, la ventana de la nota que se está usando (la última que se tocó): ahí
+     * van deshacer, las hojas, las fotos y lo demás que se elige en las barras.
+     */
+    var activeSlot = 0
+
     /** Qué nota muestra cada ventana ahora. */
     private val active = arrayOfNulls<String>(2)
 
@@ -108,6 +114,9 @@ object NoteCache {
     }
 
     fun take(id: String): Entry? = map.remove(id)
+
+    /** La nota en memoria sin sacarla (para cambiarle el título desde el mapa). */
+    fun peek(id: String): Entry? = map[id]
 
     /** La nota cambió en el disco desde otro lado (renombrada, movida, borrada): se olvida. */
     fun drop(id: String) {

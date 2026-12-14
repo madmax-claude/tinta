@@ -29,7 +29,7 @@
         errorLine1="            endTextFrame(e.flags and MotionEvent.FLAG_CANCELED != 0)"
         errorLine2="                                     ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/octavio/tinta/canvas/NoteCanvasView.kt"
+            file="src/main/java/com/octavio/tinta/canvas/CanvasTouch.kt"
             line="937"
             column="38"/>
     </issue>
@@ -40,7 +40,7 @@
         errorLine1="        val canceled = e.flags and MotionEvent.FLAG_CANCELED != 0"
         errorLine2="                                   ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/octavio/tinta/canvas/NoteCanvasView.kt"
+            file="src/main/java/com/octavio/tinta/canvas/CanvasTouch.kt"
             line="987"
             column="36"/>
     </issue>
@@ -139,7 +139,7 @@
         errorLine1="            background = getDrawable(R.drawable.bg_toolbar)"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/octavio/tinta/EditorActivity.kt"
+            file="src/main/java/com/octavio/tinta/EditorBars.kt"
             line="982"
             column="26"/>
     </issue>
@@ -150,7 +150,7 @@
         errorLine1="            background = getDrawable(R.drawable.bg_toolbar)"
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/octavio/tinta/EditorActivity.kt"
+            file="src/main/java/com/octavio/tinta/EditorBars.kt"
             line="982"
             column="26"/>
     </issue>
@@ -1631,7 +1631,7 @@
         errorLine1="        if (::pageStrip.isInitialized &amp;&amp; pageStrip.visibility == View.VISIBLE) pageStrip.occupied()?.let(rects::add)"
         errorLine2="                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/octavio/tinta/EditorActivity.kt"
+            file="src/main/java/com/octavio/tinta/EditorBars.kt"
             line="1205"
             column="42"/>
     </issue>
@@ -1642,7 +1642,7 @@
         errorLine1="        val saved = prefs.clipboardImage?.let { runCatching { Uri.parse(it) }.getOrNull() }"
         errorLine2="                                                              ~~~~~~~~~~~~~">
         <location
-            file="src/main/java/com/octavio/tinta/EditorActivity.kt"
+            file="src/main/java/com/octavio/tinta/EditorCapture.kt"
             line="1303"
             column="63"/>
     </issue>

@@ -7,9 +7,9 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Registro corto en `files/diag.txt` de lo que manda el lápiz (botones, teclas), para poder ver
- * después de una prueba qué informa cada tablet. El de Android se pierde enseguida entre mensajes
- * del sistema. Se recorta solo a unos 64 KB.
+ * Registro corto en `files/diag.txt` de lo que manda el lápiz (botones, teclas) y de los cuadros
+ * lentos del editor, para poder ver después de una prueba qué pasó en cada tablet. El de Android se
+ * pierde enseguida entre mensajes del sistema. Queda sólo en la tablet y se recorta solo a unos 64 KB.
  */
 object Diag {
     private var file: File? = null
@@ -37,5 +37,28 @@ object Diag {
         }
     }
 
+    /**
+     * Anota cada tarea del hilo principal que tarda más de [SLOW_TASK_MS]: es la «espera» de los
+     * cuadros lentos (el cuadro no puede empezar hasta que termina la tarea anterior).
+     */
+    fun watchMainThread() {
+        if (watching) return
+        watching = true
+        var start = 0L
+        var what: String? = null
+        android.os.Looper.getMainLooper().setMessageLogging { line ->
+            if (line.startsWith(">")) {
+                start = android.os.SystemClock.uptimeMillis()
+                what = line
+            } else if (start != 0L) {
+                val ms = android.os.SystemClock.uptimeMillis() - start
+                start = 0L
+                if (ms >= SLOW_TASK_MS) log("tarea lenta $ms ms: ${what?.substringAfter("Dispatching to ")?.take(160)}")
+            }
+        }
+    }
+
+    private var watching = false
+    private const val SLOW_TASK_MS = 100L
     private const val MAX_BYTES = 64 * 1024L
 }

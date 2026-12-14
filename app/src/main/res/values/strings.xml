@@ -56,6 +56,8 @@
     <string name="color_tab">Pestaña elegida</string>
     <string name="color_menu">Menú principal: barra de carpetas</string>
     <string name="color_list">Menú principal: fondo de la lista de notas</string>
+    <string name="color_map">Mapa: fondo</string>
+    <string name="color_nodes">Mapa: nodos</string>
     <string name="menu_image">Imagen de la barra de carpetas</string>
     <string name="menu_image_hint">Detrás de las carpetas. Bajá la opacidad si no se leen los nombres.</string>
     <string name="list_image">Imagen del fondo de la lista</string>
@@ -118,4 +120,43 @@
     <string name="damaged_note">Nota dañada</string>
     <string name="damaged_note_meta">No se puede abrir</string>
     <string name="damaged_note_open">Esta nota está dañada y no se puede abrir. El archivo sigue en la tablet.</string>
+    <!-- Botón de la letra en el cuadro de texto: el nombre y una flechita que despliega la lista. -->
+    <string name="font_button">%1$s  ▾</string>
+    <!-- Mapa de nodos (como el grafo de Obsidian). -->
+    <string name="map">Mapa</string>
+    <string name="map_search">Buscar en el mapa</string>
+    <string name="map_fit">Ver todo el mapa</string>
+    <string name="map_new_node">Nodo nuevo</string>
+    <string name="map_empty">Todavía no hay nodos.\n\nTocá «Nodo nuevo», ponele un título (por ejemplo «Calor») y, abajo, palabras clave separadas por guion o barra: «energía - temperatura / termodinámica». Cada palabra clave lo une con el nodo que se llama así.</string>
+    <string name="map_open">Abrir</string>
+    <string name="map_beside">Al lado</string>
+    <string name="map_edit">Título y palabras clave</string>
+    <string name="node_links">Vínculos</string>
+    <string name="node_back_to_map">Ver en el mapa</string>
+    <string name="map_create_node">Crear el nodo</string>
+    <string name="map_ghost">Todavía no es un nodo: es una palabra clave.</string>
+    <plurals name="map_ghost_used">
+        <item quantity="one">La usa %d nodo.</item>
+        <item quantity="other">La usan %d nodos.</item>
+    </plurals>
+    <plurals name="map_links">
+        <item quantity="one">%1$d vínculo · nombra a %2$d · lo nombran %3$d</item>
+        <item quantity="other">%1$d vínculos · nombra a %2$d · lo nombran %3$d</item>
+    </plurals>
+    <string name="map_no_keywords">Sin palabras clave</string>
+    <string name="node_no_keywords">Sin palabras clave: tocá para agregar</string>
+    <string name="node_loose">Sin palabras clave: queda suelto en el mapa.</string>
+    <string name="node_repeated">Ya hay un nodo que se llama así: los dos van a recibir los mismos vínculos.</string>
+    <string name="sheet_custom_title">Hoja a medida</string>
+    <string name="sheet_custom_size">A medida\n%1$s × %2$s mm</string>
+    <string name="sheet_width">Ancho</string>
+    <string name="sheet_times" translatable="false">×</string>
+    <string name="sheet_mm">mm</string>
+    <string name="sheet_height">Alto</string>
+    <string name="sheet_custom_hint">Ancho y alto como se ve la hoja, entre %1$d y %2$d mm. Más ancha que alta queda apaisada.</string>
+    <string name="pull_add_more">Seguí deslizando para agregar una hoja</string>
+    <string name="pull_add_ready">Soltá para agregar una hoja</string>
+    <string name="drop_beside">Soltá para verla al lado</string>
+    <string name="drop_to_other">Soltá para pasarla a este lado</string>
+    <string name="drop_need_two">Abrí otra pestaña para ver dos notas a la vez</string>
 </resources>

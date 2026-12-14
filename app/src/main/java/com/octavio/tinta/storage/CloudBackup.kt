@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream
  * esa era la única copia de afuera. Recién cuando la nueva se lee entera y coincide se la recuerda
  * y se borra la vieja. [latestBackupUri] elige la válida con la fecha más nueva.
  *
- * La copia es un .zip con `notes/` (las notas, sus miniaturas, sus medios y `carpetas.json`),
+ * La copia es un .zip con `notes/` (las notas, sus miniaturas, sus medios, `carpetas.json` y `mapa.json`),
  * `stickers/` y `tinta-copia.json` (versión y fecha). Restaurar trae las notas que faltan y las
  * que en la copia están más nuevas; nunca borra.
  *
@@ -350,6 +350,12 @@ class CloudBackup private constructor(private val context: Context) {
             runCatching {
                 store.library.applyBackup(JSONObject(json.readText()))
             }.onFailure { Log.w(TAG, "carpetas de la copia", it) }
+        }
+        // Los nodos del mapa: palabras clave y lugares (gana lo más nuevo de cada nodo, no se borra nada).
+        File(notesIn, MapStore.FILE).takeIf { it.isFile }?.let { json ->
+            runCatching {
+                store.map.applyBackup(JSONObject(json.readText()))
+            }.onFailure { Log.w(TAG, "mapa de la copia", it) }
         }
         // Stickers que no estén.
         File(stage, STICKERS).takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile }?.forEach { f ->
