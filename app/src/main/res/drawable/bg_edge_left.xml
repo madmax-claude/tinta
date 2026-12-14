@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pestañita pegada al borde izquierdo (mostrar la barra lateral o las hojas): poca sombra, sin brillo. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuCorners="topRight|bottomRight"
+    app:neuFlush="left"
+    app:neuGlow="false"
+    app:neuRoom="2dp"
+    app:neuDepth="1dp"
+    app:neuBlur="2dp"
+    app:neuKind="raised"
+    app:neuColor="@color/toolbar"
+    app:neuRadius="13dp" />

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Botones con texto (Nueva nota, Importar): píldora en relieve, hundida al apretar. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuKind="button"
+    app:neuColor="@color/chrome" />

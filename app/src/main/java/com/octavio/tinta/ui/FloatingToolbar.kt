@@ -82,7 +82,8 @@ class FloatingToolbar(context: Context, private val dark: Boolean) : LinearLayou
     init {
         background = context.getDrawable(R.drawable.bg_toolbar)
         elevation = context.dp(6f)
-        val pad = context.dp(3f).toInt()
+        // Lo que ocupa la sombra del fondo (bg_toolbar): los botones quedan adentro de la forma.
+        val pad = context.dp(5f).toInt()
         setPadding(pad, pad, pad, pad)
         gravity = android.view.Gravity.CENTER
 
@@ -119,10 +120,10 @@ class FloatingToolbar(context: Context, private val dark: Boolean) : LinearLayou
     private fun button(icon: Int, description: String) = ImageButton(context).apply {
         setImageResource(icon)
         background = context.getDrawable(R.drawable.bg_tool)
-        // 48 dp de toque; el dibujo del botón sigue en 36 y el ícono en ~22.
-        val inset = context.dp(6f).toInt()
+        // 44 dp de toque; el ícono en ~20.
+        val inset = context.dp(4f).toInt()
         background = android.graphics.drawable.InsetDrawable(background, inset)
-        val p = context.dp(13f).toInt()
+        val p = context.dp(12f).toInt()
         setPadding(p, p, p, p)
         scaleType = ImageView.ScaleType.FIT_CENTER
         contentDescription = description
@@ -189,14 +190,15 @@ class FloatingToolbar(context: Context, private val dark: Boolean) : LinearLayou
     }
 
     private fun itemParams(): LayoutParams {
-        val s = context.dp(48f).toInt()
+        val s = context.dp(ITEM_DP).toInt()
         return LayoutParams(s, s)
     }
 
-    /** La raya de línea recta entra en el mismo alto que el resto de los botones. */
+    /** Los lápices son angostos a lo largo de la barra (como en una cartuchera) y del alto de los botones. */
     private fun penParams(): LayoutParams {
-        val s = context.dp(48f).toInt()
-        return LayoutParams(s, s)
+        val along = context.dp(PEN_DP).toInt()
+        val across = context.dp(ITEM_DP).toInt()
+        return if (vertical) LayoutParams(across, along) else LayoutParams(along, across)
     }
 
     private fun applyOrientation() {
@@ -206,7 +208,7 @@ class FloatingToolbar(context: Context, private val dark: Boolean) : LinearLayou
         for (b in penButtons) b.layoutParams = penParams()
         val long = context.dp(20f).toInt()
         val thin = context.dp(1f).toInt()
-        val margin = context.dp(6f).toInt()
+        val margin = context.dp(4f).toInt()
         for (d in dividers) {
             d.layoutParams = if (vertical) {
                 LayoutParams(long, thin).apply { setMargins(0, margin, 0, margin) }
@@ -338,5 +340,13 @@ class FloatingToolbar(context: Context, private val dark: Boolean) : LinearLayou
             }
             true
         }
+    }
+
+    private companion object {
+        /** Botones de la barra (lado). */
+        const val ITEM_DP = 44f
+
+        /** Cada lápiz, a lo largo de la barra. */
+        const val PEN_DP = 34f
     }
 }

@@ -274,6 +274,7 @@ open class TintaActivity : ComponentActivity() {
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
+        com.octavio.tinta.ui.Fonts.init(newBase)
         Help.on = Prefs(newBase).helpMessages
         helpShown = Help.on
         lookShown = Prefs(newBase).look

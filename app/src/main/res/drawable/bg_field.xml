@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Donde se escribe o se ve algo de la nota (el cuadro de texto, la vista previa de un gráfico): hundido, del color de la hoja. -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.octavio.tinta.ui.NeuDrawable"
+    app:neuKind="inset"
+    app:neuColor="@color/paper"
+    app:neuRoom="0dp"
+    app:neuRadius="12dp" />

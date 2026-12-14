@@ -30,6 +30,19 @@ class Camera(val density: Float) {
         scale = (zoom * density).coerceIn(MIN_ZOOM * density, MAX_ZOOM * density)
     }
 
+    /** Como [set], con la escala en px por dp en vez del zoom. */
+    fun place(x: Float, y: Float, scale: Float) {
+        tx = x
+        ty = y
+        this.scale = scale.coerceIn(MIN_ZOOM * density, MAX_ZOOM * density)
+    }
+
+    /** Corre la vista (dx, dy) px, sin cambiar el zoom. */
+    fun pan(dx: Float, dy: Float) {
+        tx += dx
+        ty += dy
+    }
+
     /** Mueve (dx, dy) px y escala por `factor` alrededor del punto de pantalla (fx, fy). */
     fun panZoom(dx: Float, dy: Float, factor: Float, fx: Float, fy: Float) {
         tx += dx

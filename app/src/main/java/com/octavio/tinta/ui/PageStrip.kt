@@ -21,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.octavio.tinta.R
 import com.octavio.tinta.dp
+import com.octavio.tinta.fadeNextChange
 import com.octavio.tinta.tip
 import kotlin.math.abs
 
@@ -119,13 +120,17 @@ class PageStrip(context: Context, private val thumbs: PageThumbs) : FrameLayout(
             setOnClickListener { callbacks?.onAddPage() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(40f).toInt()))
         tab.setImageResource(R.drawable.ic_pages)
-        tab.scaleType = ImageView.ScaleType.CENTER
+        // El ícono (18 dp) entra en la forma de la pestaña, que deja 2 dp de sombra del lado de adentro.
+        tab.scaleType = ImageView.ScaleType.FIT_CENTER
+        val tx = context.dp(6f).toInt()
+        val ty = context.dp(23f).toInt()
+        tab.setPadding(tx, ty, tx, ty)
         tab.elevation = context.dp(6f)
         tab.contentDescription = "Mostrar las miniaturas de las hojas"
         tab.setOnClickListener { setCollapsed(false, notify = true) }
         dragVertically(tab)
         addView(panel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        addView(tab, LayoutParams(context.dp(26f).toInt(), context.dp(64f).toInt(), Gravity.CENTER_VERTICAL))
+        addView(tab, LayoutParams(context.dp(30f).toInt(), context.dp(64f).toInt(), Gravity.CENTER_VERTICAL))
         thumbs.onReady = { k -> order.indexOf(k).takeIf { it >= 0 }?.let(adapter::notifyItemChanged) }
         apply()
     }
@@ -164,6 +169,7 @@ class PageStrip(context: Context, private val thumbs: PageThumbs) : FrameLayout(
     fun setCollapsed(collapsed: Boolean, notify: Boolean = false) {
         if (this.collapsed == collapsed) return
         this.collapsed = collapsed
+        if (notify) fadeNextChange(this, panel, tab)
         apply()
         if (notify) callbacks?.onStripCollapsed(collapsed)
     }
@@ -208,7 +214,7 @@ class PageStrip(context: Context, private val thumbs: PageThumbs) : FrameLayout(
         tab.visibility = if (collapsed) VISIBLE else GONE
         val bg = if (left) R.drawable.bg_dock_left else R.drawable.bg_dock_right
         panel.background = context.getDrawable(bg)
-        tab.background = context.getDrawable(bg)
+        tab.background = context.getDrawable(if (left) R.drawable.bg_edge_left else R.drawable.bg_edge_right)
         hide.rotation = if (left) 180f else 0f
         val side = if (left) Gravity.START else Gravity.END
         (tab.layoutParams as? LayoutParams)?.let {

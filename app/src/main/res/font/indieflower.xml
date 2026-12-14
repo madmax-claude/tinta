@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Indie Flower (SIL Open Font License 1.1, licencia en assets/fuentes/indieflower-OFL.txt): sólo trae normal. -->
+<font-family xmlns:android="http://schemas.android.com/apk/res/android">
+    <font
+        android:font="@font/indieflower_regular"
+        android:fontStyle="normal"
+        android:fontWeight="400" />
+</font-family>

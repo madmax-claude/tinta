@@ -1128,13 +1128,20 @@ object Popups {
         val gap = c.dp(6f).toInt()
         var x = ax + aw / 2 - width / 2
         var y = ay + ah + gap
-        if (y + height > bottom) y = ay - height - gap
+        // Aparece desde el lado del botón: abajo de él crece hacia abajo, arriba hacia arriba.
+        var from = R.style.PopupFromTop
+        if (y + height > bottom) {
+            y = ay - height - gap
+            from = R.style.PopupFromBottom
+        }
         if (y < top) {
             // Ni abajo ni arriba: al costado, del lado con más lugar.
             y = (ay + ah / 2 - height / 2).coerceIn(top, (bottom - height).coerceAtLeast(top))
             x = if (ax > root.width / 2) ax - width - gap else ax + aw + gap
+            from = R.style.PopupFromCenter
         }
         x = x.coerceIn(margin, (root.width - width - margin).coerceAtLeast(margin))
+        popup.animationStyle = from
         popup.showAtLocation(root, Gravity.NO_GRAVITY, x, y)
         return popup
     }

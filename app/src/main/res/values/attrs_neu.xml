@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Los fondos suaves (ui/NeuDrawable): ver la clase. -->
+    <declare-styleable name="NeuDrawable">
+        <attr name="neuKind" format="enum">
+            <enum name="raised" value="0" />
+            <enum name="inset" value="1" />
+            <enum name="tool" value="2" />
+            <enum name="tab" value="3" />
+            <enum name="button" value="4" />
+            <enum name="track" value="5" />
+            <enum name="knob" value="6" />
+            <enum name="fill" value="7" />
+        </attr>
+        <attr name="neuColor" format="color" />
+        <attr name="neuRadius" format="dimension" />
+        <attr name="neuPill" format="boolean" />
+        <attr name="neuRoom" format="dimension" />
+        <attr name="neuDepth" format="dimension" />
+        <attr name="neuBlur" format="dimension" />
+        <attr name="neuCorners" format="flags">
+            <flag name="topLeft" value="1" />
+            <flag name="topRight" value="2" />
+            <flag name="bottomRight" value="4" />
+            <flag name="bottomLeft" value="8" />
+        </attr>
+        <attr name="neuFlush" format="flags">
+            <flag name="left" value="1" />
+            <flag name="top" value="2" />
+            <flag name="right" value="4" />
+            <flag name="bottom" value="8" />
+        </attr>
+        <attr name="neuPadding" format="dimension" />
+        <attr name="neuGlow" format="boolean" />
+        <attr name="neuWidth" format="dimension" />
+        <attr name="neuHeight" format="dimension" />
+    </declare-styleable>
+</resources>
